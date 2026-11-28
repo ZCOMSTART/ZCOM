@@ -93,7 +93,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .composer-label { display: flex; justify-content: space-between; padding: 13px 20px; color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .1em; }
 .composer-label span { color: var(--muted); }
 .composer-top { display: flex; gap: 15px; padding: 20px 20px 8px; }
-.avatar { flex: 0 0 auto; display: inline-grid; place-items: center; width: 40px; height: 40px; background: var(--accent-soft); color: var(--accent); font-size: 17px; font-weight: 700; }
+.avatar { flex: 0 0 auto; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 17px; font-weight: 700; }
 .avatar-large { width: 64px; height: 64px; font-size: 26px; }
 .composer textarea { min-height: 65px; width: 100%; padding: 7px 0; border: 0; resize: vertical; outline: none; background: transparent; color: var(--ink); font-size: 17px; }
 textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
