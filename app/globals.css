@@ -17,6 +17,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   --accent: #087a45;
   --accent-hover: #056336;
   --accent-soft: #e4f3e9;
+  --avatar-outline: #91ab9a;
   --accent-ink: #fff;
   --danger-bg: #fff0ef;
   --danger-ink: #9c2929;
@@ -40,6 +41,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   --accent: #52d487;
   --accent-hover: #84e6a8;
   --accent-soft: #203d2a;
+  --avatar-outline: #7ca28a;
   --accent-ink: #102216;
   --danger-bg: #482223;
   --danger-ink: #ffd1d1;
@@ -113,6 +115,7 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
 .feed-order { padding-bottom: 3px; color: var(--muted); font-size: 11px; letter-spacing: .1em; }
 .feed { display: grid; gap: 8px; }
 .post { display: flex; gap: 15px; padding: 24px 20px; background: var(--surface); }
+.post .avatar { border: 1px solid var(--avatar-outline); }
 .post-preview { position: relative; transition: background-color .18s ease; }
 .post-preview:hover, .post-preview:focus-within { background: var(--post-hover); }
 .post-overlay { position: absolute; inset: 0; z-index: 1; }
