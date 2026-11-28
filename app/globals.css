@@ -127,6 +127,8 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
 .profile-form label, .auth-form label { display: grid; gap: 7px; font-size: 14px; font-weight: 700; }
 .profile-form input, .profile-form textarea, .auth-form input { width: 100%; padding: 12px; border: 1px solid var(--line); background: var(--surface-alt); color: var(--ink); }
 .profile-form textarea { min-height: 70px; resize: vertical; }
+.profile-public-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 20px; color: var(--accent); font-size: 14px; font-weight: 700; }
+.profile-public-link:hover { text-decoration: underline; }
 .notice { position: fixed; top: 84px; right: 20px; z-index: 20; display: flex; align-items: flex-start; gap: 9px; max-width: min(440px, calc(100vw - 40px)); padding: 14px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--ink); font-size: 14px; overflow-wrap: anywhere; box-shadow: 0 6px 20px #0002; }
 .notice.error { border-color: var(--danger-ink); background: var(--danger-bg); color: var(--danger-ink); }
 .notice svg { flex: 0 0 auto; }

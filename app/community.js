@@ -325,7 +325,7 @@ export default function Community() {
         <div className="top-actions">
           <button className="theme-button" onClick={toggleTheme} aria-label={theme === "light" ? "Włącz tryb ciemny" : "Włącz tryb jasny"} title={theme === "light" ? "Tryb ciemny" : "Tryb jasny"}>{theme === "light" ? <Moon size={19} /> : <Sun size={19} />}</button>
           {user ? <>
-            <a className="account-link" href={`/?profil=${user.id}`}><Avatar name={profile?.display_name} /><span>{profile?.display_name || "Mój profil"}</span><UserRound size={17} /></a>
+            <button type="button" className="account-link" onClick={() => setEditing(true)} aria-label="Ustawienia profilu"><Avatar name={profile?.display_name} /><span>{profile?.display_name || "Mój profil"}</span><UserRound size={17} /></button>
             <button className="header-button logout" onClick={signOut} aria-label="Wyloguj się" title="Wyloguj się"><LogOut size={18} /><span>Wyloguj</span></button>
           </> : <button className="header-button" onClick={() => setDialog(true)} aria-label="Zaloguj się"><LogIn size={18} /><span>Zaloguj się</span></button>}
           <button className="primary-button new-post" onClick={startPost}><Plus size={19} /><span>Nowy wpis</span></button>
@@ -336,8 +336,7 @@ export default function Community() {
         <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFIL" : "SPOŁECZNOŚĆ"}</p><h1>{profileId ? "Profil użytkownika" : "Odkrywaj"}</h1><p>{profileId ? "Wpisy i informacje o użytkowniku." : "Wpisy, rozmowy i pomysły społeczności."}</p></div><span className="heading-accent" aria-hidden="true">Z</span></div>
         {profileId ? <section className="profile-card">
           {viewProfile ? <><Avatar name={viewProfile.display_name} large /><div><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "Tu może pojawić się kilka słów o mnie."}</p></div></> : <p className="muted">Nie znaleziono profilu lub trwa jego ładowanie.</p>}
-          {user?.id === profileId && <button className="outline-button" onClick={() => setEditing(!editing)}>Edytuj profil</button>}
-          {editing && <form className="profile-form" onSubmit={saveProfile}><label>Nazwa<input name="display_name" maxLength={50} defaultValue={profile?.display_name || ""} required /></label><label>O mnie<textarea name="bio" maxLength={160} defaultValue={profile?.bio || ""} /></label><button className="primary-button" disabled={busy}>Zapisz profil</button></form>}
+          {user?.id === profileId && <button className="outline-button" onClick={() => setEditing(true)}>Edytuj profil</button>}
         </section> : <>
           <form id="composer" className="composer" onSubmit={publish}>
             <div className="composer-label">NOWY WPIS <span>01</span></div>
@@ -353,6 +352,20 @@ export default function Community() {
       </main>
 
       {dialog && supabase && <AuthDialog close={() => setDialog(false)} notify={notify} />}
+      {editing && user && <div className="modal-backdrop" onClick={() => setEditing(false)}>
+        <section className="modal" role="dialog" aria-modal="true" aria-labelledby="profile-settings-title" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }}>
+          <button className="icon-button modal-close" type="button" onClick={() => setEditing(false)} aria-label="Zamknij"><X size={20} /></button>
+          <p className="overline">TWOJE KONTO</p>
+          <h2 id="profile-settings-title">Ustawienia profilu</h2>
+          <p className="muted">Zmień nazwę i opis widoczny dla innych użytkowników.</p>
+          {profile ? <form className="profile-form" onSubmit={saveProfile}>
+            <label>Nazwa<input name="display_name" maxLength={50} defaultValue={profile.display_name} required autoFocus /></label>
+            <label>O mnie<textarea name="bio" maxLength={160} defaultValue={profile.bio} /></label>
+            <button className="primary-button" disabled={busy}>{busy ? "Zapisywanie..." : "Zapisz profil"}</button>
+          </form> : <p className="muted">Trwa ładowanie profilu. Jeśli dane się nie pojawią, odśwież stronę i spróbuj ponownie.</p>}
+          <a className="profile-public-link" href={`/?profil=${user.id}`}>Zobacz publiczny profil <ArrowUpRight size={16} /></a>
+        </section>
+      </div>}
     </div>
   );
 }
