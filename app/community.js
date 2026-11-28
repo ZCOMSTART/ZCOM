@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowUpRight, CircleAlert, Compass, Heart, ImagePlus,
-  LogIn, LogOut, MessageCircle, MoreHorizontal, Plus, Send, Sparkles,
-  Trash2, UserRound, X,
+  ArrowUpRight, CircleAlert, Heart, ImagePlus, LogIn, LogOut,
+  MessageCircle, Moon, MoreHorizontal, Plus, Send, Sun, Trash2, UserRound, X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
@@ -57,7 +56,7 @@ function AuthDialog({ close, notify }) {
 
   return (
     <div className="modal-backdrop" onClick={close}>
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={(event) => event.stopPropagation()}>
+      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") close(); }}>
         <button className="icon-button modal-close" type="button" onClick={close} aria-label="Zamknij"><X size={20} /></button>
         <div className="brand-mark">z<span>.</span></div>
         <p className="overline">DOŁĄCZ DO ROZMOWY</p>
@@ -66,7 +65,7 @@ function AuthDialog({ close, notify }) {
         <button className="google-button" type="button" onClick={googleLogin} disabled={busy || !GOOGLE_ENABLED}><strong>G</strong> {GOOGLE_ENABLED ? "Kontynuuj z Google" : "Logowanie Google w przygotowaniu"}</button>
         <div className="divider"><span>lub przez e-mail</span></div>
         <form className="auth-form" onSubmit={submit}>
-          <label>Adres e-mail<input name="email" type="email" autoComplete="email" required placeholder="twoj@email.pl" /></label>
+          <label>Adres e-mail<input name="email" type="email" autoComplete="email" required autoFocus placeholder="twoj@email.pl" /></label>
           <label>Hasło<input name="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={6} required placeholder="Co najmniej 6 znaków" /></label>
           <button className="primary-button wide" disabled={busy}>{busy ? "Chwileczkę..." : mode === "login" ? "Zaloguj się" : "Utwórz konto"}</button>
         </form>
@@ -140,7 +139,7 @@ function Post({ post, user, notify, refresh, requestLogin }) {
       <a href={`/?profil=${post.user_id}`} className="avatar-link" aria-label={`Profil: ${name}`}><Avatar name={name} /></a>
       <div className="post-body">
         <div className="post-header">
-          <div><a className="post-author" href={`/?profil=${post.user_id}`}>{name}</a><span className="post-date"> · {new Date(post.created_at).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" })}</span></div>
+          <div><a className="post-author" href={`/?profil=${post.user_id}`}>{name}</a><time className="post-date" dateTime={post.created_at} title="Czas lokalny"> · {new Date(post.created_at).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time></div>
           {user?.id === post.user_id
             ? <button className="icon-button" disabled={busy} onClick={remove} aria-label="Usuń wpis"><Trash2 size={17} /></button>
             : <button className="icon-button" onClick={report} aria-label="Zgłoś wpis"><MoreHorizontal size={19} /></button>}
@@ -180,8 +179,39 @@ export default function Community() {
   const [fileKey, setFileKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [theme, setTheme] = useState("light");
 
   const notify = useCallback((message, type = "success") => setNotice({ message, type }), []);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("zcom-theme");
+      if (saved === "light" || saved === "dark") setTheme(saved);
+    } catch {
+      notify("Nie udało się odczytać zapisanego motywu.", "error");
+    }
+  }, [notify]);
+
+  function toggleTheme() {
+    const next = theme === "light" ? "dark" : "light";
+    setTheme(next);
+    try {
+      window.localStorage.setItem("zcom-theme", next);
+    } catch {
+      notify("Nie udało się zapamiętać motywu na później.", "error");
+    }
+  }
+
+  function startPost() {
+    if (!user) {
+      setDialog(true);
+    } else if (profileId) {
+      window.location.assign("/#composer");
+    } else {
+      document.getElementById("composer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("post-content")?.focus({ preventScroll: true });
+    }
+  }
 
   const refresh = useCallback(async () => {
     if (!supabase) {
@@ -286,48 +316,42 @@ export default function Community() {
   }
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <a href="/" className="logo"><span className="brand-mark">z<span>.</span></span><span>ZCOM<span className="logo-dot">.</span></span></a>
-        <div className="sidebar-label">TWOJA PRZESTRZEŃ</div>
+    <div className="app-shell" data-theme={theme}>
+      <header className="topbar">
+        <a href="/" className="logo" aria-label="ZCOM — strona główna"><span className="brand-mark">Z</span><span>ZCOM</span></a>
         <nav className="nav" aria-label="Nawigacja główna">
-          <a className={!profileId ? "nav-link active" : "nav-link"} href="/"><Compass size={20} /> Odkrywaj</a>
-          {user && <a className={profileId === user.id ? "nav-link active" : "nav-link"} href={`/?profil=${user.id}`}><UserRound size={20} /> Mój profil</a>}
+          <a className={!profileId ? "nav-link active" : "nav-link"} href="/" aria-current={!profileId ? "page" : undefined}>Odkrywaj</a>
         </nav>
-        <button className="primary-button sidebar-button" onClick={() => user ? document.getElementById("composer")?.scrollIntoView({ behavior: "smooth" }) : setDialog(true)}><Plus size={19} /> Nowy wpis</button>
-        <div className="sidebar-bottom">
-          {user ? <><div className="sidebar-user"><Avatar name={profile?.display_name} /><span><strong>{profile?.display_name || "Użytkownik"}</strong><small>Twoje konto</small></span></div><button className="logout" onClick={signOut}><LogOut size={17} /> Wyloguj się</button></>
-            : <button className="logout" onClick={() => setDialog(true)}><LogIn size={17} /> Zaloguj się</button>}
+        <div className="top-actions">
+          <button className="theme-button" onClick={toggleTheme} aria-label={theme === "light" ? "Włącz tryb ciemny" : "Włącz tryb jasny"} title={theme === "light" ? "Tryb ciemny" : "Tryb jasny"}>{theme === "light" ? <Moon size={19} /> : <Sun size={19} />}</button>
+          {user ? <>
+            <a className="account-link" href={`/?profil=${user.id}`}><Avatar name={profile?.display_name} /><span>{profile?.display_name || "Mój profil"}</span><UserRound size={17} /></a>
+            <button className="header-button logout" onClick={signOut} aria-label="Wyloguj się" title="Wyloguj się"><LogOut size={18} /><span>Wyloguj</span></button>
+          </> : <button className="header-button" onClick={() => setDialog(true)} aria-label="Zaloguj się"><LogIn size={18} /><span>Zaloguj się</span></button>}
+          <button className="primary-button new-post" onClick={startPost}><Plus size={19} /><span>Nowy wpis</span></button>
         </div>
-      </aside>
-
+      </header>
       <main className="main-column">
-        <header className="topbar"><div><p className="overline">TWOJA SPOŁECZNOŚĆ</p><h1>{profileId ? "Profil" : "Odkrywaj"}</h1></div><span className="topbar-sparkle"><Sparkles size={18} /></span></header>
         {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Zamknij komunikat"><X size={17} /></button></div>}
+        <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFIL" : "SPOŁECZNOŚĆ"}</p><h1>{profileId ? "Profil użytkownika" : "Odkrywaj"}</h1><p>{profileId ? "Wpisy i informacje o użytkowniku." : "Wpisy, rozmowy i pomysły społeczności."}</p></div><span className="heading-accent" aria-hidden="true">Z</span></div>
         {profileId ? <section className="profile-card">
           {viewProfile ? <><Avatar name={viewProfile.display_name} large /><div><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "Tu może pojawić się kilka słów o mnie."}</p></div></> : <p className="muted">Nie znaleziono profilu lub trwa jego ładowanie.</p>}
           {user?.id === profileId && <button className="outline-button" onClick={() => setEditing(!editing)}>Edytuj profil</button>}
           {editing && <form className="profile-form" onSubmit={saveProfile}><label>Nazwa<input name="display_name" maxLength={50} defaultValue={profile?.display_name || ""} required /></label><label>O mnie<textarea name="bio" maxLength={160} defaultValue={profile?.bio || ""} /></label><button className="primary-button" disabled={busy}>Zapisz profil</button></form>}
         </section> : <>
-          <section className="welcome"><div><p className="overline">DOBRZE, ŻE JESTEŚ <span>✦</span></p><h2>Twoje myśli.<br /><em>Twoja przestrzeń.</em></h2><p>Miejsce na pomysły, rozmowy i wszystko to, czym chcesz się podzielić.</p></div><div className="welcome-art" aria-hidden="true"><span>✳</span><span>✦</span><span>z.</span></div></section>
           <form id="composer" className="composer" onSubmit={publish}>
-            <div className="composer-top"><Avatar name={profile?.display_name} /><textarea aria-label="Treść wpisu" placeholder={user ? "Co chodzi Ci po głowie?" : "Zaloguj się i podziel się myślą..."} value={text} onChange={(event) => setText(event.target.value)} onFocus={() => { if (!user) setDialog(true); }} maxLength={500} /></div>
+            <div className="composer-label">NOWY WPIS <span>01</span></div>
+            <div className="composer-top"><Avatar name={profile?.display_name} /><textarea id="post-content" aria-label="Treść wpisu" placeholder={user ? "Co chodzi Ci po głowie?" : "Zaloguj się i podziel się myślą..."} value={text} onChange={(event) => setText(event.target.value)} onFocus={() => { if (!user) setDialog(true); }} maxLength={500} /></div>
             {file && <div className="file-selected">{file.name} <button type="button" onClick={() => { setFile(null); setFileKey((current) => current + 1); }} aria-label="Usuń załącznik"><X size={15} /></button></div>}
             <div className="composer-bottom"><label className="add-media"><ImagePlus size={19} /> <span>Zdjęcie / film</span><input key={fileKey} type="file" accept={Object.keys(FILE_TYPES).join(",")} onChange={(event) => { if (!user) { setDialog(true); event.target.value = ""; return; } setFile(event.target.files?.[0] || null); }} /></label><span className="composer-hint">do 10 MB · {text.length}/500</span><button className="primary-button publish-button" disabled={busy}>{busy ? "Publikowanie..." : "Opublikuj"} <ArrowUpRight size={17} /></button></div>
           </form>
         </>}
-        <div className="feed-heading"><div><h2>{profileId ? "Wpisy" : "Najnowsze wpisy"}</h2><p>{profileId ? "Co słychać na tym profilu." : "Zobacz, czym żyje społeczność."}</p></div><span className="live-dot">● <span>NAJNOWSZE</span></span></div>
+        <div className="feed-heading"><div><p className="overline">TABLICA / 01</p><h2>{profileId ? "Wpisy użytkownika" : "Najnowsze wpisy"}</h2></div><span className="feed-order">OD NAJNOWSZYCH</span></div>
         <div className="feed">
           {loading ? <div className="empty-state">Ładowanie wpisów...</div> : feedError ? <div className="empty-state">Nie udało się załadować wpisów. <button className="outline-button" onClick={refresh}>Spróbuj ponownie</button></div> : posts.length ? posts.map((post) => <Post key={post.id} post={post} user={user} notify={notify} refresh={refresh} requestLogin={() => setDialog(true)} />) : <div className="empty-state"><span className="empty-icon"><MessageCircle size={23} /></span><h3>Tu zaczyna się rozmowa.</h3><p>Nie ma jeszcze wpisów. {profileId ? "" : "Może Twój będzie pierwszy?"}</p></div>}
         </div>
       </main>
 
-      <aside className="right-column">
-        <div className="right-top"><span>MIŁO CIĘ WIDZIEĆ</span><Sparkles size={18} /></div>
-        <section className="side-card"><div className="side-icon"><Sparkles size={18} /></div><h2>Trochę inspiracji?</h2><p>Najlepsze rozmowy zaczynają się od jednej myśli. Podziel się swoją.</p><a href="#composer">Napisz coś <ArrowUpRight size={16} /></a></section>
-        <section className="guidelines"><p className="overline">DOBRZE TU BYĆ</p><h3>Twórzmy dobrą przestrzeń.</h3><p>Rozmawiaj z szacunkiem, dziel się tym, co ważne, i zgłaszaj nieodpowiednie treści.</p><div><span>✳</span> Razem tworzymy ZCOM</div></section>
-        <div className="right-footer">ZCOM © {new Date().getFullYear()}<br />Stworzone do dzielenia się.</div>
-      </aside>
       {dialog && supabase && <AuthDialog close={() => setDialog(false)} notify={notify} />}
     </div>
   );

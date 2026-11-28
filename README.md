@@ -2,6 +2,8 @@
 
 Wersja robocza aplikacji społecznościowej oparta na Next.js i Supabase. Wpisy i profile są publiczne; do publikowania, komentowania, polubień i zgłoszeń potrzebne jest konto.
 
+Interfejs dopasowuje się do szerokości ekranu. Przełącznik na górnym pasku zmienia jasny i ciemny motyw oraz zapamiętuje wybór w przeglądarce. Daty wpisów są wyświetlane z godziną w lokalnej strefie czasowej użytkownika.
+
 ## Uruchomienie lokalne
 
 1. Zainstaluj Node.js i uruchom `npm install` (`npm.cmd install` w PowerShell, jeśli skrypty są zablokowane).
