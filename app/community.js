@@ -333,7 +333,7 @@ export default function Community() {
       </header>
       <main className="main-column">
         {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss message"><X size={17} /></button></div>}
-        <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFILE" : "COMMUNITY"}</p><h1>{profileId ? "User profile" : "Explore"}</h1><p>{profileId ? "Posts and information about this user." : "Posts, conversations and ideas from the community."}</p></div><span className="heading-accent" aria-hidden="true">Z</span></div>
+        <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFILE" : "COMMUNITY"}</p><h1>{profileId ? "User profile" : "Explore"}</h1><p>{profileId ? "Posts and information about this user." : "Posts, conversations and ideas from the community."}</p></div></div>
         {profileId ? <section className="profile-card">
           {viewProfile ? <><Avatar name={viewProfile.display_name} large /><div><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "No bio yet."}</p></div></> : <p className="muted">Profile not found or still loading.</p>}
           {user?.id === profileId && <button className="outline-button" onClick={() => setEditing(true)}>Edit profile</button>}

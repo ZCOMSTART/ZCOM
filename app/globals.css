@@ -83,12 +83,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .primary-button:hover:not(:disabled) { background: var(--accent-hover); }
 .new-post { margin-left: 8px; }
 
-.main-column { min-width: 0; padding: 0 clamp(20px, 3.2vw, 56px) 60px; }
+.main-column { width: min(90%, 1500px); min-width: 0; margin-inline: auto; padding-bottom: 60px; }
 .page-heading { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 145px; padding: 30px 0; overflow: hidden; }
 .overline { margin: 0; color: var(--accent); font-size: 12px; letter-spacing: .12em; }
 .page-heading h1 { margin: 9px 0 4px; font-size: clamp(29px, 3vw, 40px); line-height: 1.05; }
 .page-heading p:last-child { margin: 0; color: var(--muted); font-size: 15px; }
-.heading-accent { display: grid; place-items: center; width: 66px; height: 66px; color: var(--accent); background: var(--surface); font-size: 32px; }
 
 .composer, .profile-card { background: var(--surface); }
 .composer { scroll-margin-top: 85px; }
@@ -179,9 +178,8 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
   .new-post { margin-left: 2px; padding-inline: 10px; }
   .nav { order: 3; width: 100%; }
   .nav-link { min-height: 44px; padding-inline: 10px; }
-  .main-column { padding: 0 16px 40px; }
+  .main-column { width: calc(100% - 32px); padding-bottom: 40px; }
   .page-heading { min-height: 125px; }
-  .heading-accent { width: 48px; height: 48px; font-size: 25px; }
   .composer-top { padding-inline: 15px; }
   .composer-bottom { flex-wrap: wrap; padding-inline: 15px; }
   .post { padding: 20px 15px; }
