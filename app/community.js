@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowUpRight, CircleAlert, Heart, ImagePlus, LogIn, LogOut,
+  ArrowLeft, ArrowUpRight, CircleAlert, Heart, ImagePlus, LogIn, LogOut,
   MessageCircle, Moon, MoreHorizontal, Plus, Send, Sun, Trash2, UserRound, X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -77,12 +77,16 @@ function AuthDialog({ close, notify }) {
   );
 }
 
-function Post({ post, user, notify, refresh, requestLogin }) {
+function Post({ post, user, notify, refresh, requestLogin, detail, focusComment }) {
   const [comment, setComment] = useState("");
-  const [showComments, setShowComments] = useState(false);
   const [busy, setBusy] = useState(false);
+  const commentInput = useRef(null);
   const liked = post.likes.some((like) => like.user_id === user?.id);
   const mediaUrl = post.media_path ? supabase.storage.from("post-media").getPublicUrl(post.media_path).data.publicUrl : null;
+
+  useEffect(() => {
+    if (detail && focusComment && user) commentInput.current?.focus();
+  }, [detail, focusComment, user]);
 
   async function toggleLike() {
     if (!user) return requestLogin();
@@ -135,7 +139,8 @@ function Post({ post, user, notify, refresh, requestLogin }) {
 
   const name = post.profiles?.display_name || "User";
   return (
-    <article className="post">
+    <article className={detail ? "post" : "post post-preview"}>
+      {!detail && <a className="post-overlay" href={`/?post=${post.id}`} aria-label={`Open post by ${name}`} />}
       <a href={`/?profil=${post.user_id}`} className="avatar-link" aria-label={`Profile: ${name}`}><Avatar name={name} /></a>
       <div className="post-body">
         <div className="post-header">
@@ -150,12 +155,16 @@ function Post({ post, user, notify, refresh, requestLogin }) {
           : <video className="post-media" src={mediaUrl} controls preload="metadata">Your browser does not support video.</video>)}
         <div className="post-actions">
           <button className={liked ? "action liked" : "action"} onClick={toggleLike} disabled={busy} aria-label={liked ? "Unlike post" : "Like post"} aria-pressed={liked}><Heart size={18} fill={liked ? "currentColor" : "none"} /> {post.likes.length}</button>
-          <button className="action" onClick={() => setShowComments(!showComments)} aria-expanded={showComments}><MessageCircle size={18} /> {post.comments.length}</button>
+          {detail
+            ? <button className="action" type="button" onClick={() => commentInput.current?.focus()} aria-label={`Write a comment, ${post.comments.length} comments`}><MessageCircle size={18} /> {post.comments.length}</button>
+            : <a className="action" href={`/?post=${post.id}&comment=1`} aria-label={`View and write comments, ${post.comments.length} comments`}><MessageCircle size={18} /> {post.comments.length}</a>}
         </div>
-        {showComments && <div className="comments">
+        {detail && <div className="comments">
+          <h2>Comments</h2>
+          {!post.comments.length && <p className="comments-empty">No comments yet.</p>}
           {[...post.comments].sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).map((item) => <div className="comment" key={item.id}><a href={`/?profil=${item.user_id}`} className="post-author">{item.profiles?.display_name || "User"}</a><p>{item.content}</p></div>)}
           <form className="comment-form" onSubmit={addComment}>
-            <input aria-label="Comment" placeholder={user ? "Write a comment..." : "Sign in to comment"} value={comment} onChange={(event) => setComment(event.target.value)} maxLength={300} onFocus={() => { if (!user) requestLogin(); }} />
+            <input ref={commentInput} aria-label="Comment" placeholder={user ? "Write a comment..." : "Sign in to comment"} value={comment} onChange={(event) => setComment(event.target.value)} maxLength={300} onFocus={() => { if (!user) requestLogin(); }} />
             <button type="submit" className="icon-button" disabled={busy} aria-label="Send comment"><Send size={18} /></button>
           </form>
         </div>}
@@ -169,6 +178,8 @@ export default function Community() {
   const [profile, setProfile] = useState(null);
   const [viewProfile, setViewProfile] = useState(null);
   const [profileId, setProfileId] = useState(null);
+  const [postId, setPostId] = useState(null);
+  const [focusComment, setFocusComment] = useState(false);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [feedError, setFeedError] = useState(false);
@@ -205,7 +216,7 @@ export default function Community() {
   function startPost() {
     if (!user) {
       setDialog(true);
-    } else if (profileId) {
+    } else if (profileId || postId) {
       window.location.assign("/#composer");
     } else {
       document.getElementById("composer")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -222,8 +233,11 @@ export default function Community() {
     let query = supabase.from("posts")
       .select("id, user_id, content, media_path, media_type, created_at, profiles!posts_user_id_fkey(display_name), likes(user_id), comments(id, user_id, content, created_at, profiles!comments_user_id_fkey(display_name))")
       .order("created_at", { ascending: false }).limit(50);
-    const selectedProfile = new URLSearchParams(window.location.search).get("profil");
-    if (selectedProfile) query = query.eq("user_id", selectedProfile);
+    const params = new URLSearchParams(window.location.search);
+    const selectedPost = params.get("post");
+    const selectedProfile = params.get("profil");
+    if (selectedPost) query = query.eq("id", selectedPost);
+    else if (selectedProfile) query = query.eq("user_id", selectedProfile);
     const { data, error } = await query;
     if (error) {
       setFeedError(true);
@@ -236,8 +250,10 @@ export default function Community() {
   }, [notify]);
 
   useEffect(() => {
-    const selectedProfile = new URLSearchParams(window.location.search).get("profil");
-    setProfileId(selectedProfile);
+    const params = new URLSearchParams(window.location.search);
+    setPostId(params.get("post"));
+    setFocusComment(params.get("comment") === "1");
+    setProfileId(params.get("profil"));
     if (!supabase) { refresh(); return; }
     supabase.auth.getSession().then(({ data, error }) => {
       if (error) notify(`Could not read your session: ${error.message}`, "error");
@@ -333,8 +349,9 @@ export default function Community() {
       </header>
       <main className="main-column">
         {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss message"><X size={17} /></button></div>}
-        <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFILE" : "COMMUNITY"}</p><h1>{profileId ? "User profile" : "Explore"}</h1><p>{profileId ? "Posts and information about this user." : "Posts, conversations and ideas from the community."}</p></div></div>
-        {profileId ? <section className="profile-card">
+        {postId ? <div className="post-detail-heading"><a href="/" className="back-link"><ArrowLeft size={18} /> Back to feed</a><h1>Post</h1></div>
+          : <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFILE" : "COMMUNITY"}</p><h1>{profileId ? "User profile" : "Explore"}</h1><p>{profileId ? "Posts and information about this user." : "Posts, conversations and ideas from the community."}</p></div></div>}
+        {!postId && (profileId ? <section className="profile-card">
           {viewProfile ? <><Avatar name={viewProfile.display_name} large /><div><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "No bio yet."}</p></div></> : <p className="muted">Profile not found or still loading.</p>}
           {user?.id === profileId && <button className="outline-button" onClick={() => setEditing(true)}>Edit profile</button>}
         </section> : <>
@@ -344,10 +361,10 @@ export default function Community() {
             {file && <div className="file-selected">{file.name} <button type="button" onClick={() => { setFile(null); setFileKey((current) => current + 1); }} aria-label="Remove attachment"><X size={15} /></button></div>}
             <div className="composer-bottom"><label className="add-media"><ImagePlus size={19} /> <span>Photo / video</span><input key={fileKey} type="file" accept={Object.keys(FILE_TYPES).join(",")} onChange={(event) => { if (!user) { setDialog(true); event.target.value = ""; return; } setFile(event.target.files?.[0] || null); }} /></label><span className="composer-hint">up to 10 MB · {text.length}/500</span><button className="primary-button publish-button" disabled={busy}>{busy ? "Publishing..." : "Publish"} <ArrowUpRight size={17} /></button></div>
           </form>
-        </>}
-        <div className="feed-heading"><div><p className="overline">FEED / 01</p><h2>{profileId ? "User posts" : "Latest posts"}</h2></div><span className="feed-order">NEWEST FIRST</span></div>
+        </>)}
+        {!postId && <div className="feed-heading"><div><p className="overline">FEED / 01</p><h2>{profileId ? "User posts" : "Latest posts"}</h2></div><span className="feed-order">NEWEST FIRST</span></div>}
         <div className="feed">
-          {loading ? <div className="empty-state">Loading posts...</div> : feedError ? <div className="empty-state">Could not load posts. <button className="outline-button" onClick={refresh}>Try again</button></div> : posts.length ? posts.map((post) => <Post key={post.id} post={post} user={user} notify={notify} refresh={refresh} requestLogin={() => setDialog(true)} />) : <div className="empty-state"><span className="empty-icon"><MessageCircle size={23} /></span><h3>The conversation starts here.</h3><p>There are no posts yet. {profileId ? "" : "Will yours be the first?"}</p></div>}
+          {loading ? <div className="empty-state">Loading posts...</div> : feedError ? <div className="empty-state">Could not load posts. <button className="outline-button" onClick={refresh}>Try again</button></div> : posts.length ? posts.map((post) => <Post key={post.id} post={post} user={user} notify={notify} refresh={refresh} requestLogin={() => setDialog(true)} detail={!!postId} focusComment={focusComment} />) : postId ? <div className="empty-state">Post not found or no longer available.</div> : <div className="empty-state"><span className="empty-icon"><MessageCircle size={23} /></span><h3>The conversation starts here.</h3><p>There are no posts yet. {profileId ? "" : "Will yours be the first?"}</p></div>}
         </div>
       </main>
 

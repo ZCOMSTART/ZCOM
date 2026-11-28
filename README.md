@@ -4,6 +4,7 @@ Wersja robocza aplikacji społecznościowej oparta na Next.js i Supabase. Wpisy 
 
 Interfejs dopasowuje się do szerokości ekranu. Przełącznik na górnym pasku zmienia jasny i ciemny motyw oraz zapamiętuje wybór w przeglądarce. Daty wpisów są wyświetlane z godziną w lokalnej strefie czasowej użytkownika.
 Językiem interfejsu jest angielski; treści i nazwy podane przez użytkowników pozostają bez zmian.
+Kliknięcie wpisu otwiera jego osobny widok z komentarzami. Ikona komentarzy otwiera ten sam widok i kieruje zalogowanego użytkownika do pola komentarza.
 
 ## Uruchomienie lokalne
 
