@@ -318,10 +318,10 @@ export default function Community() {
   return (
     <div className="app-shell" data-theme={theme}>
       <header className="topbar">
-        <a href="/" className="logo" aria-label="ZCOM — home"><span className="brand-mark">Z</span><span>ZCOM</span></a>
         <nav className="nav" aria-label="Main navigation">
           <a className={!profileId ? "nav-link active" : "nav-link"} href="/" aria-current={!profileId ? "page" : undefined}>Explore</a>
         </nav>
+        <a href="/" className="logo" aria-label="ZCOM — home">ZCOM</a>
         <div className="top-actions">
           <button className="theme-button" onClick={toggleTheme} aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"} title={theme === "light" ? "Dark mode" : "Light mode"}>{theme === "light" ? <Moon size={19} /> : <Sun size={19} />}</button>
           {user ? <>

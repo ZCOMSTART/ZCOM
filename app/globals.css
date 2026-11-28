@@ -22,6 +22,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   --glass: rgba(255, 255, 255, .76);
   --glass-shine: rgba(255, 255, 255, .45);
   --glass-shadow: rgba(22, 38, 29, .1);
+  --logo-glow: rgba(16, 68, 43, .22);
   min-height: 100vh;
   background: var(--background);
   color: var(--ink);
@@ -43,6 +44,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   --glass: rgba(26, 33, 28, .76);
   --glass-shine: rgba(255, 255, 255, .06);
   --glass-shadow: rgba(0, 0, 0, .28);
+  --logo-glow: rgba(220, 255, 233, .35);
   color-scheme: dark;
 }
 
@@ -65,7 +67,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
     backdrop-filter: blur(22px) saturate(150%);
   }
 }
-.logo { display: flex; align-items: center; gap: 11px; font-size: 21px; letter-spacing: .04em; }
+.logo { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: var(--ink); font-size: 24px; font-weight: 600; letter-spacing: .18em; line-height: 1; text-shadow: 0 0 9px var(--logo-glow); }
 .brand-mark { display: inline-grid; place-items: center; flex: 0 0 auto; width: 38px; height: 38px; background: var(--accent); color: var(--accent-ink); font-size: 23px; line-height: 1; }
 .nav { display: flex; align-items: stretch; }
 .nav-link { display: flex; align-items: center; padding: 0 18px; color: var(--muted); font-size: 15px; }
@@ -164,11 +166,14 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
 .switch-auth button { padding: 0; border: 0; background: none; color: var(--accent); }
 @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modal-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-@media (max-width: 700px) {
+@media (min-width: 1201px) and (max-width: 1400px) {
+  .account-link span:not(.avatar) { max-width: 90px; }
+}
+@media (max-width: 1200px) {
   .topbar { flex-wrap: wrap; gap: 0; padding: 0 16px; }
-  .logo { min-height: 62px; font-size: 19px; }
+  .logo { top: 84px; font-size: 20px; }
   .brand-mark { width: 34px; height: 34px; font-size: 21px; }
-  .top-actions { gap: 3px; }
+  .top-actions { min-height: 62px; gap: 3px; }
   .header-button, .account-link { padding: 0 8px; }
   .account-link span:not(.avatar), .account-link > svg, .logout span { display: none; }
   .new-post { margin-left: 2px; padding-inline: 10px; }
