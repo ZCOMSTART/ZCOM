@@ -19,7 +19,7 @@ const FILE_TYPES = {
   "video/quicktime": "mov",
 };
 
-function Avatar({ name = "Użytkownik", large = false }) {
+function Avatar({ name = "User", large = false }) {
   return <span className={`avatar${large ? " avatar-large" : ""}`} aria-hidden="true">{name.trim().charAt(0).toUpperCase() || "U"}</span>;
 }
 
@@ -37,8 +37,8 @@ function AuthDialog({ close, notify }) {
       : await supabase.auth.signUp({ ...credentials, options: { emailRedirectTo: window.location.origin } });
     setBusy(false);
     if (error) return notify(error.message, "error");
-    if (mode === "register" && !data.session) notify("Sprawdź skrzynkę e-mail i potwierdź rejestrację.");
-    else notify(mode === "login" ? "Zalogowano." : "Konto zostało utworzone.");
+    if (mode === "register" && !data.session) notify("Check your email to confirm your account.");
+    else notify(mode === "login" ? "Signed in." : "Account created.");
     close();
   }
 
@@ -49,7 +49,7 @@ function AuthDialog({ close, notify }) {
       options: { redirectTo: window.location.origin },
     });
     if (error) {
-      notify(`Nie udało się rozpocząć logowania Google: ${error.message}`, "error");
+      notify(`Could not start Google sign-in: ${error.message}`, "error");
       setBusy(false);
     }
   }
@@ -57,20 +57,20 @@ function AuthDialog({ close, notify }) {
   return (
     <div className="modal-backdrop" onClick={close}>
       <section className="modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") close(); }}>
-        <button className="icon-button modal-close" type="button" onClick={close} aria-label="Zamknij"><X size={20} /></button>
+        <button className="icon-button modal-close" type="button" onClick={close} aria-label="Close"><X size={20} /></button>
         <div className="brand-mark">z<span>.</span></div>
-        <p className="overline">DOŁĄCZ DO ROZMOWY</p>
-        <h2 id="auth-title">{mode === "login" ? "Miło Cię widzieć." : "Zacznijmy od Ciebie."}</h2>
-        <p className="muted">{mode === "login" ? "Zaloguj się, aby dzielić się swoimi myślami." : "Utwórz konto i znajdź swoje miejsce."}</p>
-        <button className="google-button" type="button" onClick={googleLogin} disabled={busy || !GOOGLE_ENABLED}><strong>G</strong> {GOOGLE_ENABLED ? "Kontynuuj z Google" : "Logowanie Google w przygotowaniu"}</button>
-        <div className="divider"><span>lub przez e-mail</span></div>
+        <p className="overline">JOIN THE CONVERSATION</p>
+        <h2 id="auth-title">{mode === "login" ? "Welcome back." : "Join ZCOM."}</h2>
+        <p className="muted">{mode === "login" ? "Sign in to share your thoughts." : "Create an account and find your place."}</p>
+        <button className="google-button" type="button" onClick={googleLogin} disabled={busy || !GOOGLE_ENABLED}><strong>G</strong> {GOOGLE_ENABLED ? "Continue with Google" : "Google sign-in coming soon"}</button>
+        <div className="divider"><span>or use email</span></div>
         <form className="auth-form" onSubmit={submit}>
-          <label>Adres e-mail<input name="email" type="email" autoComplete="email" required autoFocus placeholder="twoj@email.pl" /></label>
-          <label>Hasło<input name="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={6} required placeholder="Co najmniej 6 znaków" /></label>
-          <button className="primary-button wide" disabled={busy}>{busy ? "Chwileczkę..." : mode === "login" ? "Zaloguj się" : "Utwórz konto"}</button>
+          <label>Email address<input name="email" type="email" autoComplete="email" required autoFocus placeholder="you@example.com" /></label>
+          <label>Password<input name="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={6} required placeholder="At least 6 characters" /></label>
+          <button className="primary-button wide" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
         </form>
-        <p className="switch-auth">{mode === "login" ? "Nie masz konta?" : "Masz już konto?"}{" "}
-          <button type="button" onClick={() => setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "Dołącz do ZCOM" : "Zaloguj się"}</button>
+        <p className="switch-auth">{mode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
+          <button type="button" onClick={() => setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "Join ZCOM" : "Sign in"}</button>
         </p>
       </section>
     </div>
@@ -111,52 +111,52 @@ function Post({ post, user, notify, refresh, requestLogin }) {
 
   async function report() {
     if (!user) return requestLogin();
-    const reason = window.prompt("Dlaczego zgłaszasz ten wpis? (maks. 300 znaków)");
+    const reason = window.prompt("Why are you reporting this post? (max. 300 characters)");
     if (reason === null) return;
-    if (!reason.trim() || reason.trim().length > 300) return notify("Podaj powód zgłoszenia (1–300 znaków).", "error");
+    if (!reason.trim() || reason.trim().length > 300) return notify("Enter a reason for your report (1–300 characters).", "error");
     const { error } = await supabase.from("reports").insert({ post_id: post.id, user_id: user.id, reason: reason.trim() });
-    notify(error ? `Nie udało się wysłać zgłoszenia: ${error.message}` : "Dziękujemy, zgłoszenie zostało zapisane.", error ? "error" : "success");
+    notify(error ? `Could not submit report: ${error.message}` : "Thank you. Your report has been submitted.", error ? "error" : "success");
   }
 
   async function remove() {
-    if (!window.confirm("Usunąć ten wpis?")) return;
+    if (!window.confirm("Delete this post?")) return;
     setBusy(true);
     const { error } = await supabase.from("posts").delete().eq("id", post.id).eq("user_id", user.id);
     if (error) notify(error.message, "error");
     else {
       if (post.media_path) {
         const { error: mediaError } = await supabase.storage.from("post-media").remove([post.media_path]);
-        if (mediaError) notify(`Wpis usunięto, ale nie udało się usunąć pliku: ${mediaError.message}`, "error");
+        if (mediaError) notify(`Post deleted, but the file could not be deleted: ${mediaError.message}`, "error");
       }
       await refresh();
     }
     setBusy(false);
   }
 
-  const name = post.profiles?.display_name || "Użytkownik";
+  const name = post.profiles?.display_name || "User";
   return (
     <article className="post">
-      <a href={`/?profil=${post.user_id}`} className="avatar-link" aria-label={`Profil: ${name}`}><Avatar name={name} /></a>
+      <a href={`/?profil=${post.user_id}`} className="avatar-link" aria-label={`Profile: ${name}`}><Avatar name={name} /></a>
       <div className="post-body">
         <div className="post-header">
-          <div><a className="post-author" href={`/?profil=${post.user_id}`}>{name}</a><time className="post-date" dateTime={post.created_at} title="Czas lokalny"> · {new Date(post.created_at).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time></div>
+          <div><a className="post-author" href={`/?profil=${post.user_id}`}>{name}</a><time className="post-date" dateTime={post.created_at} title="Local time"> · {new Date(post.created_at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time></div>
           {user?.id === post.user_id
-            ? <button className="icon-button" disabled={busy} onClick={remove} aria-label="Usuń wpis"><Trash2 size={17} /></button>
-            : <button className="icon-button" onClick={report} aria-label="Zgłoś wpis"><MoreHorizontal size={19} /></button>}
+            ? <button className="icon-button" disabled={busy} onClick={remove} aria-label="Delete post"><Trash2 size={17} /></button>
+            : <button className="icon-button" onClick={report} aria-label="Report post"><MoreHorizontal size={19} /></button>}
         </div>
         {post.content && <p className="post-text">{post.content}</p>}
         {mediaUrl && (post.media_type === "image"
-          ? <img className="post-media" src={mediaUrl} alt="Zdjęcie dodane do wpisu" loading="lazy" />
-          : <video className="post-media" src={mediaUrl} controls preload="metadata">Twoja przeglądarka nie obsługuje wideo.</video>)}
+          ? <img className="post-media" src={mediaUrl} alt="Image attached to post" loading="lazy" />
+          : <video className="post-media" src={mediaUrl} controls preload="metadata">Your browser does not support video.</video>)}
         <div className="post-actions">
-          <button className={liked ? "action liked" : "action"} onClick={toggleLike} disabled={busy} aria-label={liked ? "Usuń polubienie" : "Polub wpis"} aria-pressed={liked}><Heart size={18} fill={liked ? "currentColor" : "none"} /> {post.likes.length}</button>
+          <button className={liked ? "action liked" : "action"} onClick={toggleLike} disabled={busy} aria-label={liked ? "Unlike post" : "Like post"} aria-pressed={liked}><Heart size={18} fill={liked ? "currentColor" : "none"} /> {post.likes.length}</button>
           <button className="action" onClick={() => setShowComments(!showComments)} aria-expanded={showComments}><MessageCircle size={18} /> {post.comments.length}</button>
         </div>
         {showComments && <div className="comments">
-          {[...post.comments].sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).map((item) => <div className="comment" key={item.id}><a href={`/?profil=${item.user_id}`} className="post-author">{item.profiles?.display_name || "Użytkownik"}</a><p>{item.content}</p></div>)}
+          {[...post.comments].sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).map((item) => <div className="comment" key={item.id}><a href={`/?profil=${item.user_id}`} className="post-author">{item.profiles?.display_name || "User"}</a><p>{item.content}</p></div>)}
           <form className="comment-form" onSubmit={addComment}>
-            <input aria-label="Treść komentarza" placeholder={user ? "Napisz komentarz..." : "Zaloguj się, aby skomentować"} value={comment} onChange={(event) => setComment(event.target.value)} maxLength={300} onFocus={() => { if (!user) requestLogin(); }} />
-            <button type="submit" className="icon-button" disabled={busy} aria-label="Wyślij komentarz"><Send size={18} /></button>
+            <input aria-label="Comment" placeholder={user ? "Write a comment..." : "Sign in to comment"} value={comment} onChange={(event) => setComment(event.target.value)} maxLength={300} onFocus={() => { if (!user) requestLogin(); }} />
+            <button type="submit" className="icon-button" disabled={busy} aria-label="Send comment"><Send size={18} /></button>
           </form>
         </div>}
       </div>
@@ -188,7 +188,7 @@ export default function Community() {
       const saved = window.localStorage.getItem("zcom-theme");
       if (saved === "light" || saved === "dark") setTheme(saved);
     } catch {
-      notify("Nie udało się odczytać zapisanego motywu.", "error");
+      notify("Could not read your saved theme.", "error");
     }
   }, [notify]);
 
@@ -198,7 +198,7 @@ export default function Community() {
     try {
       window.localStorage.setItem("zcom-theme", next);
     } catch {
-      notify("Nie udało się zapamiętać motywu na później.", "error");
+      notify("Could not save your theme preference.", "error");
     }
   }
 
@@ -215,7 +215,7 @@ export default function Community() {
 
   const refresh = useCallback(async () => {
     if (!supabase) {
-      notify("Brakuje ustawień Supabase. Sprawdź instrukcję konfiguracji projektu.", "error");
+      notify("Supabase settings are missing. Check the project setup instructions.", "error");
       setLoading(false);
       return;
     }
@@ -227,7 +227,7 @@ export default function Community() {
     const { data, error } = await query;
     if (error) {
       setFeedError(true);
-      notify(`Nie udało się pobrać wpisów: ${error.message}. Sprawdź, czy schemat bazy został uruchomiony.`, "error");
+      notify(`Could not load posts: ${error.message}. Check that the database schema has been applied.`, "error");
     } else {
       setFeedError(false);
       setPosts(data);
@@ -240,7 +240,7 @@ export default function Community() {
     setProfileId(selectedProfile);
     if (!supabase) { refresh(); return; }
     supabase.auth.getSession().then(({ data, error }) => {
-      if (error) notify(`Nie udało się odczytać sesji: ${error.message}`, "error");
+      if (error) notify(`Could not read your session: ${error.message}`, "error");
       setUser(data.session?.user ?? null);
     });
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
@@ -251,8 +251,8 @@ export default function Community() {
   useEffect(() => {
     if (!supabase || !user) { setProfile(null); return; }
     supabase.from("profiles").select("id, display_name, bio").eq("id", user.id).maybeSingle().then(({ data, error }) => {
-      if (error) notify(`Nie udało się pobrać profilu: ${error.message}`, "error");
-      else if (!data) notify("Nie znaleziono profilu. Sprawdź konfigurację bazy danych.", "error");
+      if (error) notify(`Could not load profile: ${error.message}`, "error");
+      else if (!data) notify("Profile not found. Check the database configuration.", "error");
       setProfile(data);
     });
   }, [user, notify]);
@@ -260,7 +260,7 @@ export default function Community() {
   useEffect(() => {
     if (!supabase || !profileId) { setViewProfile(null); return; }
     supabase.from("profiles").select("id, display_name, bio").eq("id", profileId).maybeSingle().then(({ data, error }) => {
-      if (error) notify(`Nie udało się pobrać profilu: ${error.message}`, "error");
+      if (error) notify(`Could not load profile: ${error.message}`, "error");
       setViewProfile(data);
     });
   }, [profileId, profile, notify]);
@@ -268,14 +268,14 @@ export default function Community() {
   async function publish(event) {
     event.preventDefault();
     if (!user) { setDialog(true); return; }
-    if (!text.trim() && !file) return notify("Napisz coś lub dodaj zdjęcie albo film.", "error");
-    if (file && (!FILE_TYPES[file.type] || file.size > MAX_FILE_SIZE)) return notify("Wybierz zdjęcie lub film w obsługiwanym formacie, maksymalnie 10 MB.", "error");
+    if (!text.trim() && !file) return notify("Write something or add a photo or video.", "error");
+    if (file && (!FILE_TYPES[file.type] || file.size > MAX_FILE_SIZE)) return notify("Choose a supported photo or video up to 10 MB.", "error");
     setBusy(true);
     let path = null;
     if (file) {
       path = `${user.id}/${crypto.randomUUID()}.${FILE_TYPES[file.type]}`;
       const { error } = await supabase.storage.from("post-media").upload(path, file, { contentType: file.type });
-      if (error) { notify(`Nie udało się wysłać pliku: ${error.message}`, "error"); setBusy(false); return; }
+      if (error) { notify(`Could not upload file: ${error.message}`, "error"); setBusy(false); return; }
     }
     const { error } = await supabase.from("posts").insert({
       user_id: user.id, content: text.trim(), media_path: path, media_type: file ? (file.type.startsWith("image/") ? "image" : "video") : null,
@@ -283,14 +283,14 @@ export default function Community() {
     if (error) {
       if (path) {
         const { error: cleanupError } = await supabase.storage.from("post-media").remove([path]);
-        if (cleanupError) notify(`Nie udało się opublikować wpisu ani usunąć przesłanego pliku: ${error.message}; ${cleanupError.message}`, "error");
-        else notify(`Nie udało się opublikować wpisu: ${error.message}`, "error");
-      } else notify(`Nie udało się opublikować wpisu: ${error.message}`, "error");
+        if (cleanupError) notify(`Could not publish the post or delete the uploaded file: ${error.message}; ${cleanupError.message}`, "error");
+        else notify(`Could not publish post: ${error.message}`, "error");
+      } else notify(`Could not publish post: ${error.message}`, "error");
     } else {
       setText("");
       setFile(null);
       setFileKey((current) => current + 1);
-      notify("Wpis został opublikowany.");
+      notify("Post published.");
       await refresh();
     }
     setBusy(false);
@@ -301,69 +301,69 @@ export default function Community() {
     const form = new FormData(event.currentTarget);
     const displayName = String(form.get("display_name")).trim();
     const bio = String(form.get("bio")).trim();
-    if (!displayName) return notify("Nazwa profilu nie może być pusta.", "error");
+    if (!displayName) return notify("Your display name cannot be empty.", "error");
     setBusy(true);
     const { data, error } = await supabase.from("profiles").update({ display_name: displayName, bio }).eq("id", user.id).select().single();
-    if (error) notify(`Nie udało się zapisać profilu: ${error.message}`, "error");
-    else { setProfile(data); setEditing(false); notify("Profil został zapisany."); await refresh(); }
+    if (error) notify(`Could not save profile: ${error.message}`, "error");
+    else { setProfile(data); setEditing(false); notify("Profile saved."); await refresh(); }
     setBusy(false);
   }
 
   async function signOut() {
     const { error } = await supabase.auth.signOut();
-    if (error) notify(`Nie udało się wylogować: ${error.message}`, "error");
-    else { setEditing(false); notify("Wylogowano."); }
+    if (error) notify(`Could not sign out: ${error.message}`, "error");
+    else { setEditing(false); notify("Signed out."); }
   }
 
   return (
     <div className="app-shell" data-theme={theme}>
       <header className="topbar">
-        <a href="/" className="logo" aria-label="ZCOM — strona główna"><span className="brand-mark">Z</span><span>ZCOM</span></a>
-        <nav className="nav" aria-label="Nawigacja główna">
-          <a className={!profileId ? "nav-link active" : "nav-link"} href="/" aria-current={!profileId ? "page" : undefined}>Odkrywaj</a>
+        <a href="/" className="logo" aria-label="ZCOM — home"><span className="brand-mark">Z</span><span>ZCOM</span></a>
+        <nav className="nav" aria-label="Main navigation">
+          <a className={!profileId ? "nav-link active" : "nav-link"} href="/" aria-current={!profileId ? "page" : undefined}>Explore</a>
         </nav>
         <div className="top-actions">
-          <button className="theme-button" onClick={toggleTheme} aria-label={theme === "light" ? "Włącz tryb ciemny" : "Włącz tryb jasny"} title={theme === "light" ? "Tryb ciemny" : "Tryb jasny"}>{theme === "light" ? <Moon size={19} /> : <Sun size={19} />}</button>
+          <button className="theme-button" onClick={toggleTheme} aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"} title={theme === "light" ? "Dark mode" : "Light mode"}>{theme === "light" ? <Moon size={19} /> : <Sun size={19} />}</button>
           {user ? <>
-            <button type="button" className="account-link" onClick={() => setEditing(true)} aria-label="Ustawienia profilu"><Avatar name={profile?.display_name} /><span>{profile?.display_name || "Mój profil"}</span><UserRound size={17} /></button>
-            <button className="header-button logout" onClick={signOut} aria-label="Wyloguj się" title="Wyloguj się"><LogOut size={18} /><span>Wyloguj</span></button>
-          </> : <button className="header-button" onClick={() => setDialog(true)} aria-label="Zaloguj się"><LogIn size={18} /><span>Zaloguj się</span></button>}
-          <button className="primary-button new-post" onClick={startPost}><Plus size={19} /><span>Nowy wpis</span></button>
+            <button type="button" className="account-link" onClick={() => setEditing(true)} aria-label="Profile settings"><Avatar name={profile?.display_name} /><span>{profile?.display_name || "My profile"}</span><UserRound size={17} /></button>
+            <button className="header-button logout" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={18} /><span>Sign out</span></button>
+          </> : <button className="header-button" onClick={() => setDialog(true)} aria-label="Sign in"><LogIn size={18} /><span>Sign in</span></button>}
+          <button className="primary-button new-post" onClick={startPost}><Plus size={19} /><span>New post</span></button>
         </div>
       </header>
       <main className="main-column">
-        {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Zamknij komunikat"><X size={17} /></button></div>}
-        <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFIL" : "SPOŁECZNOŚĆ"}</p><h1>{profileId ? "Profil użytkownika" : "Odkrywaj"}</h1><p>{profileId ? "Wpisy i informacje o użytkowniku." : "Wpisy, rozmowy i pomysły społeczności."}</p></div><span className="heading-accent" aria-hidden="true">Z</span></div>
+        {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss message"><X size={17} /></button></div>}
+        <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFILE" : "COMMUNITY"}</p><h1>{profileId ? "User profile" : "Explore"}</h1><p>{profileId ? "Posts and information about this user." : "Posts, conversations and ideas from the community."}</p></div><span className="heading-accent" aria-hidden="true">Z</span></div>
         {profileId ? <section className="profile-card">
-          {viewProfile ? <><Avatar name={viewProfile.display_name} large /><div><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "Tu może pojawić się kilka słów o mnie."}</p></div></> : <p className="muted">Nie znaleziono profilu lub trwa jego ładowanie.</p>}
-          {user?.id === profileId && <button className="outline-button" onClick={() => setEditing(true)}>Edytuj profil</button>}
+          {viewProfile ? <><Avatar name={viewProfile.display_name} large /><div><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "No bio yet."}</p></div></> : <p className="muted">Profile not found or still loading.</p>}
+          {user?.id === profileId && <button className="outline-button" onClick={() => setEditing(true)}>Edit profile</button>}
         </section> : <>
           <form id="composer" className="composer" onSubmit={publish}>
-            <div className="composer-label">NOWY WPIS <span>01</span></div>
-            <div className="composer-top"><Avatar name={profile?.display_name} /><textarea id="post-content" aria-label="Treść wpisu" placeholder={user ? "Co chodzi Ci po głowie?" : "Zaloguj się i podziel się myślą..."} value={text} onChange={(event) => setText(event.target.value)} onFocus={() => { if (!user) setDialog(true); }} maxLength={500} /></div>
-            {file && <div className="file-selected">{file.name} <button type="button" onClick={() => { setFile(null); setFileKey((current) => current + 1); }} aria-label="Usuń załącznik"><X size={15} /></button></div>}
-            <div className="composer-bottom"><label className="add-media"><ImagePlus size={19} /> <span>Zdjęcie / film</span><input key={fileKey} type="file" accept={Object.keys(FILE_TYPES).join(",")} onChange={(event) => { if (!user) { setDialog(true); event.target.value = ""; return; } setFile(event.target.files?.[0] || null); }} /></label><span className="composer-hint">do 10 MB · {text.length}/500</span><button className="primary-button publish-button" disabled={busy}>{busy ? "Publikowanie..." : "Opublikuj"} <ArrowUpRight size={17} /></button></div>
+            <div className="composer-label">NEW POST <span>01</span></div>
+            <div className="composer-top"><Avatar name={profile?.display_name} /><textarea id="post-content" aria-label="Post content" placeholder={user ? "What's on your mind?" : "Sign in to share your thoughts..."} value={text} onChange={(event) => setText(event.target.value)} onFocus={() => { if (!user) setDialog(true); }} maxLength={500} /></div>
+            {file && <div className="file-selected">{file.name} <button type="button" onClick={() => { setFile(null); setFileKey((current) => current + 1); }} aria-label="Remove attachment"><X size={15} /></button></div>}
+            <div className="composer-bottom"><label className="add-media"><ImagePlus size={19} /> <span>Photo / video</span><input key={fileKey} type="file" accept={Object.keys(FILE_TYPES).join(",")} onChange={(event) => { if (!user) { setDialog(true); event.target.value = ""; return; } setFile(event.target.files?.[0] || null); }} /></label><span className="composer-hint">up to 10 MB · {text.length}/500</span><button className="primary-button publish-button" disabled={busy}>{busy ? "Publishing..." : "Publish"} <ArrowUpRight size={17} /></button></div>
           </form>
         </>}
-        <div className="feed-heading"><div><p className="overline">TABLICA / 01</p><h2>{profileId ? "Wpisy użytkownika" : "Najnowsze wpisy"}</h2></div><span className="feed-order">OD NAJNOWSZYCH</span></div>
+        <div className="feed-heading"><div><p className="overline">FEED / 01</p><h2>{profileId ? "User posts" : "Latest posts"}</h2></div><span className="feed-order">NEWEST FIRST</span></div>
         <div className="feed">
-          {loading ? <div className="empty-state">Ładowanie wpisów...</div> : feedError ? <div className="empty-state">Nie udało się załadować wpisów. <button className="outline-button" onClick={refresh}>Spróbuj ponownie</button></div> : posts.length ? posts.map((post) => <Post key={post.id} post={post} user={user} notify={notify} refresh={refresh} requestLogin={() => setDialog(true)} />) : <div className="empty-state"><span className="empty-icon"><MessageCircle size={23} /></span><h3>Tu zaczyna się rozmowa.</h3><p>Nie ma jeszcze wpisów. {profileId ? "" : "Może Twój będzie pierwszy?"}</p></div>}
+          {loading ? <div className="empty-state">Loading posts...</div> : feedError ? <div className="empty-state">Could not load posts. <button className="outline-button" onClick={refresh}>Try again</button></div> : posts.length ? posts.map((post) => <Post key={post.id} post={post} user={user} notify={notify} refresh={refresh} requestLogin={() => setDialog(true)} />) : <div className="empty-state"><span className="empty-icon"><MessageCircle size={23} /></span><h3>The conversation starts here.</h3><p>There are no posts yet. {profileId ? "" : "Will yours be the first?"}</p></div>}
         </div>
       </main>
 
       {dialog && supabase && <AuthDialog close={() => setDialog(false)} notify={notify} />}
       {editing && user && <div className="modal-backdrop" onClick={() => setEditing(false)}>
         <section className="modal" role="dialog" aria-modal="true" aria-labelledby="profile-settings-title" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }}>
-          <button className="icon-button modal-close" type="button" onClick={() => setEditing(false)} aria-label="Zamknij"><X size={20} /></button>
-          <p className="overline">TWOJE KONTO</p>
-          <h2 id="profile-settings-title">Ustawienia profilu</h2>
-          <p className="muted">Zmień nazwę i opis widoczny dla innych użytkowników.</p>
+          <button className="icon-button modal-close" type="button" onClick={() => setEditing(false)} aria-label="Close"><X size={20} /></button>
+          <p className="overline">YOUR ACCOUNT</p>
+          <h2 id="profile-settings-title">Profile settings</h2>
+          <p className="muted">Change the name and bio visible to other users.</p>
           {profile ? <form className="profile-form" onSubmit={saveProfile}>
-            <label>Nazwa<input name="display_name" maxLength={50} defaultValue={profile.display_name} required autoFocus /></label>
-            <label>O mnie<textarea name="bio" maxLength={160} defaultValue={profile.bio} /></label>
-            <button className="primary-button" disabled={busy}>{busy ? "Zapisywanie..." : "Zapisz profil"}</button>
-          </form> : <p className="muted">Trwa ładowanie profilu. Jeśli dane się nie pojawią, odśwież stronę i spróbuj ponownie.</p>}
-          <a className="profile-public-link" href={`/?profil=${user.id}`}>Zobacz publiczny profil <ArrowUpRight size={16} /></a>
+            <label>Display name<input name="display_name" maxLength={50} defaultValue={profile.display_name} required autoFocus /></label>
+            <label>Bio<textarea name="bio" maxLength={160} defaultValue={profile.bio} /></label>
+            <button className="primary-button" disabled={busy}>{busy ? "Saving..." : "Save profile"}</button>
+          </form> : <p className="muted">Loading profile. If it does not appear, refresh the page and try again.</p>}
+          <a className="profile-public-link" href={`/?profil=${user.id}`}>View public profile <ArrowUpRight size={16} /></a>
         </section>
       </div>}
     </div>

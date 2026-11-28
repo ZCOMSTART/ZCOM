@@ -3,7 +3,7 @@ create extension if not exists pgcrypto;
 
 create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
-  display_name text not null default 'Użytkownik' check (char_length(trim(display_name)) between 1 and 50),
+  display_name text not null default 'User' check (char_length(trim(display_name)) between 1 and 50),
   bio text not null default '' check (char_length(bio) <= 160)
 );
 
