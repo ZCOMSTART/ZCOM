@@ -1,0 +1,334 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  ArrowUpRight, CircleAlert, Compass, Heart, ImagePlus,
+  LogIn, LogOut, MessageCircle, MoreHorizontal, Plus, Send, Sparkles,
+  Trash2, UserRound, X,
+} from "lucide-react";
+import { supabase } from "../lib/supabase";
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
+const FILE_TYPES = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
+};
+
+function Avatar({ name = "Użytkownik", large = false }) {
+  return <span className={`avatar${large ? " avatar-large" : ""}`} aria-hidden="true">{name.trim().charAt(0).toUpperCase() || "U"}</span>;
+}
+
+function AuthDialog({ close, notify }) {
+  const [mode, setMode] = useState("login");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    const credentials = { email: String(form.get("email")).trim(), password: String(form.get("password")) };
+    const { error, data } = mode === "login"
+      ? await supabase.auth.signInWithPassword(credentials)
+      : await supabase.auth.signUp({ ...credentials, options: { emailRedirectTo: window.location.origin } });
+    setBusy(false);
+    if (error) return notify(error.message, "error");
+    if (mode === "register" && !data.session) notify("Sprawdź skrzynkę e-mail i potwierdź rejestrację.");
+    else notify(mode === "login" ? "Zalogowano." : "Konto zostało utworzone.");
+    close();
+  }
+
+  async function googleLogin() {
+    setBusy(true);
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin },
+    });
+    if (error) {
+      notify(`Nie udało się rozpocząć logowania Google: ${error.message}`, "error");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={close}>
+      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={(event) => event.stopPropagation()}>
+        <button className="icon-button modal-close" type="button" onClick={close} aria-label="Zamknij"><X size={20} /></button>
+        <div className="brand-mark">z<span>.</span></div>
+        <p className="overline">DOŁĄCZ DO ROZMOWY</p>
+        <h2 id="auth-title">{mode === "login" ? "Miło Cię widzieć." : "Zacznijmy od Ciebie."}</h2>
+        <p className="muted">{mode === "login" ? "Zaloguj się, aby dzielić się swoimi myślami." : "Utwórz konto i znajdź swoje miejsce."}</p>
+        <button className="google-button" type="button" onClick={googleLogin} disabled={busy || !GOOGLE_ENABLED}><strong>G</strong> {GOOGLE_ENABLED ? "Kontynuuj z Google" : "Logowanie Google w przygotowaniu"}</button>
+        <div className="divider"><span>lub przez e-mail</span></div>
+        <form className="auth-form" onSubmit={submit}>
+          <label>Adres e-mail<input name="email" type="email" autoComplete="email" required placeholder="twoj@email.pl" /></label>
+          <label>Hasło<input name="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={6} required placeholder="Co najmniej 6 znaków" /></label>
+          <button className="primary-button wide" disabled={busy}>{busy ? "Chwileczkę..." : mode === "login" ? "Zaloguj się" : "Utwórz konto"}</button>
+        </form>
+        <p className="switch-auth">{mode === "login" ? "Nie masz konta?" : "Masz już konto?"}{" "}
+          <button type="button" onClick={() => setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "Dołącz do ZCOM" : "Zaloguj się"}</button>
+        </p>
+      </section>
+    </div>
+  );
+}
+
+function Post({ post, user, notify, refresh, requestLogin }) {
+  const [comment, setComment] = useState("");
+  const [showComments, setShowComments] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const liked = post.likes.some((like) => like.user_id === user?.id);
+  const mediaUrl = post.media_path ? supabase.storage.from("post-media").getPublicUrl(post.media_path).data.publicUrl : null;
+
+  async function toggleLike() {
+    if (!user) return requestLogin();
+    setBusy(true);
+    const result = liked
+      ? await supabase.from("likes").delete().eq("post_id", post.id).eq("user_id", user.id)
+      : await supabase.from("likes").insert({ post_id: post.id, user_id: user.id });
+    if (result.error) notify(result.error.message, "error");
+    else await refresh();
+    setBusy(false);
+  }
+
+  async function addComment(event) {
+    event.preventDefault();
+    if (!user) return requestLogin();
+    if (!comment.trim()) return;
+    setBusy(true);
+    const { error } = await supabase.from("comments").insert({ post_id: post.id, user_id: user.id, content: comment.trim() });
+    if (error) notify(error.message, "error");
+    else {
+      setComment("");
+      await refresh();
+    }
+    setBusy(false);
+  }
+
+  async function report() {
+    if (!user) return requestLogin();
+    const reason = window.prompt("Dlaczego zgłaszasz ten wpis? (maks. 300 znaków)");
+    if (reason === null) return;
+    if (!reason.trim() || reason.trim().length > 300) return notify("Podaj powód zgłoszenia (1–300 znaków).", "error");
+    const { error } = await supabase.from("reports").insert({ post_id: post.id, user_id: user.id, reason: reason.trim() });
+    notify(error ? `Nie udało się wysłać zgłoszenia: ${error.message}` : "Dziękujemy, zgłoszenie zostało zapisane.", error ? "error" : "success");
+  }
+
+  async function remove() {
+    if (!window.confirm("Usunąć ten wpis?")) return;
+    setBusy(true);
+    const { error } = await supabase.from("posts").delete().eq("id", post.id).eq("user_id", user.id);
+    if (error) notify(error.message, "error");
+    else {
+      if (post.media_path) {
+        const { error: mediaError } = await supabase.storage.from("post-media").remove([post.media_path]);
+        if (mediaError) notify(`Wpis usunięto, ale nie udało się usunąć pliku: ${mediaError.message}`, "error");
+      }
+      await refresh();
+    }
+    setBusy(false);
+  }
+
+  const name = post.profiles?.display_name || "Użytkownik";
+  return (
+    <article className="post">
+      <a href={`/?profil=${post.user_id}`} className="avatar-link" aria-label={`Profil: ${name}`}><Avatar name={name} /></a>
+      <div className="post-body">
+        <div className="post-header">
+          <div><a className="post-author" href={`/?profil=${post.user_id}`}>{name}</a><span className="post-date"> · {new Date(post.created_at).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" })}</span></div>
+          {user?.id === post.user_id
+            ? <button className="icon-button" disabled={busy} onClick={remove} aria-label="Usuń wpis"><Trash2 size={17} /></button>
+            : <button className="icon-button" onClick={report} aria-label="Zgłoś wpis"><MoreHorizontal size={19} /></button>}
+        </div>
+        {post.content && <p className="post-text">{post.content}</p>}
+        {mediaUrl && (post.media_type === "image"
+          ? <img className="post-media" src={mediaUrl} alt="Zdjęcie dodane do wpisu" loading="lazy" />
+          : <video className="post-media" src={mediaUrl} controls preload="metadata">Twoja przeglądarka nie obsługuje wideo.</video>)}
+        <div className="post-actions">
+          <button className={liked ? "action liked" : "action"} onClick={toggleLike} disabled={busy} aria-label={liked ? "Usuń polubienie" : "Polub wpis"} aria-pressed={liked}><Heart size={18} fill={liked ? "currentColor" : "none"} /> {post.likes.length}</button>
+          <button className="action" onClick={() => setShowComments(!showComments)} aria-expanded={showComments}><MessageCircle size={18} /> {post.comments.length}</button>
+        </div>
+        {showComments && <div className="comments">
+          {[...post.comments].sort((a, b) => new Date(a.created_at) - new Date(b.created_at)).map((item) => <div className="comment" key={item.id}><a href={`/?profil=${item.user_id}`} className="post-author">{item.profiles?.display_name || "Użytkownik"}</a><p>{item.content}</p></div>)}
+          <form className="comment-form" onSubmit={addComment}>
+            <input aria-label="Treść komentarza" placeholder={user ? "Napisz komentarz..." : "Zaloguj się, aby skomentować"} value={comment} onChange={(event) => setComment(event.target.value)} maxLength={300} onFocus={() => { if (!user) requestLogin(); }} />
+            <button type="submit" className="icon-button" disabled={busy} aria-label="Wyślij komentarz"><Send size={18} /></button>
+          </form>
+        </div>}
+      </div>
+    </article>
+  );
+}
+
+export default function Community() {
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [viewProfile, setViewProfile] = useState(null);
+  const [profileId, setProfileId] = useState(null);
+  const [posts, setPosts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [feedError, setFeedError] = useState(false);
+  const [dialog, setDialog] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [text, setText] = useState("");
+  const [file, setFile] = useState(null);
+  const [fileKey, setFileKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+
+  const notify = useCallback((message, type = "success") => setNotice({ message, type }), []);
+
+  const refresh = useCallback(async () => {
+    if (!supabase) {
+      notify("Brakuje ustawień Supabase. Sprawdź instrukcję konfiguracji projektu.", "error");
+      setLoading(false);
+      return;
+    }
+    let query = supabase.from("posts")
+      .select("id, user_id, content, media_path, media_type, created_at, profiles!posts_user_id_fkey(display_name), likes(user_id), comments(id, user_id, content, created_at, profiles!comments_user_id_fkey(display_name))")
+      .order("created_at", { ascending: false }).limit(50);
+    const selectedProfile = new URLSearchParams(window.location.search).get("profil");
+    if (selectedProfile) query = query.eq("user_id", selectedProfile);
+    const { data, error } = await query;
+    if (error) {
+      setFeedError(true);
+      notify(`Nie udało się pobrać wpisów: ${error.message}. Sprawdź, czy schemat bazy został uruchomiony.`, "error");
+    } else {
+      setFeedError(false);
+      setPosts(data);
+    }
+    setLoading(false);
+  }, [notify]);
+
+  useEffect(() => {
+    const selectedProfile = new URLSearchParams(window.location.search).get("profil");
+    setProfileId(selectedProfile);
+    if (!supabase) { refresh(); return; }
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (error) notify(`Nie udało się odczytać sesji: ${error.message}`, "error");
+      setUser(data.session?.user ?? null);
+    });
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
+    refresh();
+    return () => subscription.subscription.unsubscribe();
+  }, [refresh, notify]);
+
+  useEffect(() => {
+    if (!supabase || !user) { setProfile(null); return; }
+    supabase.from("profiles").select("id, display_name, bio").eq("id", user.id).maybeSingle().then(({ data, error }) => {
+      if (error) notify(`Nie udało się pobrać profilu: ${error.message}`, "error");
+      else if (!data) notify("Nie znaleziono profilu. Sprawdź konfigurację bazy danych.", "error");
+      setProfile(data);
+    });
+  }, [user, notify]);
+
+  useEffect(() => {
+    if (!supabase || !profileId) { setViewProfile(null); return; }
+    supabase.from("profiles").select("id, display_name, bio").eq("id", profileId).maybeSingle().then(({ data, error }) => {
+      if (error) notify(`Nie udało się pobrać profilu: ${error.message}`, "error");
+      setViewProfile(data);
+    });
+  }, [profileId, profile, notify]);
+
+  async function publish(event) {
+    event.preventDefault();
+    if (!user) { setDialog(true); return; }
+    if (!text.trim() && !file) return notify("Napisz coś lub dodaj zdjęcie albo film.", "error");
+    if (file && (!FILE_TYPES[file.type] || file.size > MAX_FILE_SIZE)) return notify("Wybierz zdjęcie lub film w obsługiwanym formacie, maksymalnie 10 MB.", "error");
+    setBusy(true);
+    let path = null;
+    if (file) {
+      path = `${user.id}/${crypto.randomUUID()}.${FILE_TYPES[file.type]}`;
+      const { error } = await supabase.storage.from("post-media").upload(path, file, { contentType: file.type });
+      if (error) { notify(`Nie udało się wysłać pliku: ${error.message}`, "error"); setBusy(false); return; }
+    }
+    const { error } = await supabase.from("posts").insert({
+      user_id: user.id, content: text.trim(), media_path: path, media_type: file ? (file.type.startsWith("image/") ? "image" : "video") : null,
+    });
+    if (error) {
+      if (path) {
+        const { error: cleanupError } = await supabase.storage.from("post-media").remove([path]);
+        if (cleanupError) notify(`Nie udało się opublikować wpisu ani usunąć przesłanego pliku: ${error.message}; ${cleanupError.message}`, "error");
+        else notify(`Nie udało się opublikować wpisu: ${error.message}`, "error");
+      } else notify(`Nie udało się opublikować wpisu: ${error.message}`, "error");
+    } else {
+      setText("");
+      setFile(null);
+      setFileKey((current) => current + 1);
+      notify("Wpis został opublikowany.");
+      await refresh();
+    }
+    setBusy(false);
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const displayName = String(form.get("display_name")).trim();
+    const bio = String(form.get("bio")).trim();
+    if (!displayName) return notify("Nazwa profilu nie może być pusta.", "error");
+    setBusy(true);
+    const { data, error } = await supabase.from("profiles").update({ display_name: displayName, bio }).eq("id", user.id).select().single();
+    if (error) notify(`Nie udało się zapisać profilu: ${error.message}`, "error");
+    else { setProfile(data); setEditing(false); notify("Profil został zapisany."); await refresh(); }
+    setBusy(false);
+  }
+
+  async function signOut() {
+    const { error } = await supabase.auth.signOut();
+    if (error) notify(`Nie udało się wylogować: ${error.message}`, "error");
+    else { setEditing(false); notify("Wylogowano."); }
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <a href="/" className="logo"><span className="brand-mark">z<span>.</span></span><span>ZCOM<span className="logo-dot">.</span></span></a>
+        <div className="sidebar-label">TWOJA PRZESTRZEŃ</div>
+        <nav className="nav" aria-label="Nawigacja główna">
+          <a className={!profileId ? "nav-link active" : "nav-link"} href="/"><Compass size={20} /> Odkrywaj</a>
+          {user && <a className={profileId === user.id ? "nav-link active" : "nav-link"} href={`/?profil=${user.id}`}><UserRound size={20} /> Mój profil</a>}
+        </nav>
+        <button className="primary-button sidebar-button" onClick={() => user ? document.getElementById("composer")?.scrollIntoView({ behavior: "smooth" }) : setDialog(true)}><Plus size={19} /> Nowy wpis</button>
+        <div className="sidebar-bottom">
+          {user ? <><div className="sidebar-user"><Avatar name={profile?.display_name} /><span><strong>{profile?.display_name || "Użytkownik"}</strong><small>Twoje konto</small></span></div><button className="logout" onClick={signOut}><LogOut size={17} /> Wyloguj się</button></>
+            : <button className="logout" onClick={() => setDialog(true)}><LogIn size={17} /> Zaloguj się</button>}
+        </div>
+      </aside>
+
+      <main className="main-column">
+        <header className="topbar"><div><p className="overline">TWOJA SPOŁECZNOŚĆ</p><h1>{profileId ? "Profil" : "Odkrywaj"}</h1></div><span className="topbar-sparkle"><Sparkles size={18} /></span></header>
+        {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Zamknij komunikat"><X size={17} /></button></div>}
+        {profileId ? <section className="profile-card">
+          {viewProfile ? <><Avatar name={viewProfile.display_name} large /><div><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "Tu może pojawić się kilka słów o mnie."}</p></div></> : <p className="muted">Nie znaleziono profilu lub trwa jego ładowanie.</p>}
+          {user?.id === profileId && <button className="outline-button" onClick={() => setEditing(!editing)}>Edytuj profil</button>}
+          {editing && <form className="profile-form" onSubmit={saveProfile}><label>Nazwa<input name="display_name" maxLength={50} defaultValue={profile?.display_name || ""} required /></label><label>O mnie<textarea name="bio" maxLength={160} defaultValue={profile?.bio || ""} /></label><button className="primary-button" disabled={busy}>Zapisz profil</button></form>}
+        </section> : <>
+          <section className="welcome"><div><p className="overline">DOBRZE, ŻE JESTEŚ <span>✦</span></p><h2>Twoje myśli.<br /><em>Twoja przestrzeń.</em></h2><p>Miejsce na pomysły, rozmowy i wszystko to, czym chcesz się podzielić.</p></div><div className="welcome-art" aria-hidden="true"><span>✳</span><span>✦</span><span>z.</span></div></section>
+          <form id="composer" className="composer" onSubmit={publish}>
+            <div className="composer-top"><Avatar name={profile?.display_name} /><textarea aria-label="Treść wpisu" placeholder={user ? "Co chodzi Ci po głowie?" : "Zaloguj się i podziel się myślą..."} value={text} onChange={(event) => setText(event.target.value)} onFocus={() => { if (!user) setDialog(true); }} maxLength={500} /></div>
+            {file && <div className="file-selected">{file.name} <button type="button" onClick={() => { setFile(null); setFileKey((current) => current + 1); }} aria-label="Usuń załącznik"><X size={15} /></button></div>}
+            <div className="composer-bottom"><label className="add-media"><ImagePlus size={19} /> <span>Zdjęcie / film</span><input key={fileKey} type="file" accept={Object.keys(FILE_TYPES).join(",")} onChange={(event) => { if (!user) { setDialog(true); event.target.value = ""; return; } setFile(event.target.files?.[0] || null); }} /></label><span className="composer-hint">do 10 MB · {text.length}/500</span><button className="primary-button publish-button" disabled={busy}>{busy ? "Publikowanie..." : "Opublikuj"} <ArrowUpRight size={17} /></button></div>
+          </form>
+        </>}
+        <div className="feed-heading"><div><h2>{profileId ? "Wpisy" : "Najnowsze wpisy"}</h2><p>{profileId ? "Co słychać na tym profilu." : "Zobacz, czym żyje społeczność."}</p></div><span className="live-dot">● <span>NAJNOWSZE</span></span></div>
+        <div className="feed">
+          {loading ? <div className="empty-state">Ładowanie wpisów...</div> : feedError ? <div className="empty-state">Nie udało się załadować wpisów. <button className="outline-button" onClick={refresh}>Spróbuj ponownie</button></div> : posts.length ? posts.map((post) => <Post key={post.id} post={post} user={user} notify={notify} refresh={refresh} requestLogin={() => setDialog(true)} />) : <div className="empty-state"><span className="empty-icon"><MessageCircle size={23} /></span><h3>Tu zaczyna się rozmowa.</h3><p>Nie ma jeszcze wpisów. {profileId ? "" : "Może Twój będzie pierwszy?"}</p></div>}
+        </div>
+      </main>
+
+      <aside className="right-column">
+        <div className="right-top"><span>MIŁO CIĘ WIDZIEĆ</span><Sparkles size={18} /></div>
+        <section className="side-card"><div className="side-icon"><Sparkles size={18} /></div><h2>Trochę inspiracji?</h2><p>Najlepsze rozmowy zaczynają się od jednej myśli. Podziel się swoją.</p><a href="#composer">Napisz coś <ArrowUpRight size={16} /></a></section>
+        <section className="guidelines"><p className="overline">DOBRZE TU BYĆ</p><h3>Twórzmy dobrą przestrzeń.</h3><p>Rozmawiaj z szacunkiem, dziel się tym, co ważne, i zgłaszaj nieodpowiednie treści.</p><div><span>✳</span> Razem tworzymy ZCOM</div></section>
+        <div className="right-footer">ZCOM © {new Date().getFullYear()}<br />Stworzone do dzielenia się.</div>
+      </aside>
+      {dialog && supabase && <AuthDialog close={() => setDialog(false)} notify={notify} />}
+    </div>
+  );
+}

@@ -1,0 +1,118 @@
+-- Run once in the Supabase SQL Editor for a new project.
+create extension if not exists pgcrypto;
+
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text not null default 'Użytkownik' check (char_length(trim(display_name)) between 1 and 50),
+  bio text not null default '' check (char_length(bio) <= 160)
+);
+
+create table public.posts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  content text not null default '' check (char_length(content) <= 500),
+  media_path text,
+  media_type text check (media_type in ('image', 'video')),
+  created_at timestamptz not null default now(),
+  check (char_length(trim(content)) > 0 or media_path is not null),
+  check ((media_path is null and media_type is null) or (media_path is not null and media_type is not null))
+);
+
+create index posts_created_at_idx on public.posts (created_at desc);
+create index posts_user_id_idx on public.posts (user_id);
+
+create table public.comments (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.posts(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  content text not null check (char_length(trim(content)) between 1 and 300),
+  created_at timestamptz not null default now()
+);
+
+create index comments_post_id_idx on public.comments (post_id);
+
+create table public.likes (
+  post_id uuid not null references public.posts(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  primary key (post_id, user_id)
+);
+
+create table public.reports (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.posts(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  reason text not null check (char_length(trim(reason)) between 1 and 300),
+  created_at timestamptz not null default now(),
+  unique (post_id, user_id)
+);
+
+create function public.create_profile()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id) values (new.id);
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.create_profile();
+
+insert into public.profiles (id)
+select id from auth.users
+on conflict (id) do nothing;
+
+alter table public.profiles enable row level security;
+alter table public.posts enable row level security;
+alter table public.comments enable row level security;
+alter table public.likes enable row level security;
+alter table public.reports enable row level security;
+
+grant select on public.profiles, public.posts, public.comments, public.likes to anon, authenticated;
+grant update (display_name, bio) on public.profiles to authenticated;
+grant insert, delete on public.posts, public.comments, public.likes to authenticated;
+grant insert on public.reports to authenticated;
+
+create policy "Profiles are public" on public.profiles for select using (true);
+create policy "Users edit their own profile" on public.profiles for update to authenticated
+  using (auth.uid() = id) with check (auth.uid() = id);
+create policy "Posts are public" on public.posts for select using (true);
+create policy "Users create their own posts" on public.posts for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and (media_path is null or (
+      split_part(media_path, '/', 1) = auth.uid()::text
+      and exists (select 1 from storage.objects where bucket_id = 'post-media' and name = media_path)
+    ))
+  );
+create policy "Users delete their own posts" on public.posts for delete to authenticated
+  using (auth.uid() = user_id);
+create policy "Comments are public" on public.comments for select using (true);
+create policy "Users create their own comments" on public.comments for insert to authenticated
+  with check (auth.uid() = user_id);
+create policy "Users delete their own comments" on public.comments for delete to authenticated
+  using (auth.uid() = user_id);
+create policy "Likes are public" on public.likes for select using (true);
+create policy "Users create their own likes" on public.likes for insert to authenticated
+  with check (auth.uid() = user_id);
+create policy "Users remove their own likes" on public.likes for delete to authenticated
+  using (auth.uid() = user_id);
+create policy "Users report posts" on public.reports for insert to authenticated
+  with check (auth.uid() = user_id);
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'post-media', 'post-media', true, 10485760,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime']
+);
+
+create policy "Media is public" on storage.objects for select
+  using (bucket_id = 'post-media');
+create policy "Users upload their own media" on storage.objects for insert to authenticated
+  with check (bucket_id = 'post-media' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "Users delete their own media" on storage.objects for delete to authenticated
+  using (bucket_id = 'post-media' and (storage.foldername(name))[1] = auth.uid()::text);

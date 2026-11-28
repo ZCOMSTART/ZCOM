@@ -1,32 +1,23 @@
-# Projekt strony internetowej
+# ZCOM
 
-Prosty punkt wyjścia oparty na HTML i CSS. Nie wymaga instalowania zależności ani budowania przed publikacją.
+Wersja robocza aplikacji społecznościowej oparta na Next.js i Supabase. Wpisy i profile są publiczne; do publikowania, komentowania, polubień i zgłoszeń potrzebne jest konto.
 
-## Praca lokalna
+## Uruchomienie lokalne
 
-- Otwórz `index.html` w przeglądarce.
-- Treść i strukturę strony zmieniaj w `index.html`.
-- Kolory, odstępy i wygląd zmieniaj w `style.css`.
+1. Zainstaluj Node.js i uruchom `npm install` (`npm.cmd install` w PowerShell, jeśli skrypty są zablokowane).
+2. Skopiuj `.env.example` do `.env.local` i wpisz adres projektu Supabase oraz klucz publishable. Nie wpisuj klucza `service_role` ani klucza secret.
+3. W nowym projekcie Supabase otwórz **SQL Editor**, wklej zawartość `supabase/schema.sql` i uruchom ją raz. Skrypt tworzy tabele, zasady dostępu i publiczny zasobnik plików.
+4. W Supabase **Authentication → URL Configuration** dodaj `http://localhost:3000` do dozwolonych adresów przekierowania. Dodaj także adresy wdrożeń, z których użytkownicy będą się logować.
+5. Uruchom `npm run dev` (lub `npm.cmd run dev`) i otwórz `http://localhost:3000`.
 
-## Publikacja na Vercel
+Logowanie przez Google wymaga dodatkowego skonfigurowania dostawcy Google w Supabase i klienta OAuth w Google Cloud. Adres przekierowania do wpisania w Google jest pokazany w ustawieniach dostawcy Google w Supabase. Sekret klienta należy wpisać w panelu Supabase, a nie do kodu ani repozytorium. Po konfiguracji ustaw `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true` i wykonaj nowe wdrożenie (lokalnie uruchom ponownie serwer). Szczegóły: [dokumentacja Supabase](https://supabase.com/docs/guides/auth/social-login/auth-google).
 
-1. Umieść pliki projektu w repozytorium GitHub, GitLab lub Bitbucket.
-2. W panelu Vercel wybierz **Add New → Project** i zaimportuj repozytorium.
-3. Wybierz ustawienia dla projektu bez frameworka (Other). Nie ustawiaj polecenia budowania ani osobnego katalogu wynikowego.
-4. Wybierz **Deploy**. Po zakończeniu wdrożenia Vercel udostępni adres strony.
+## Vercel i synchronizacja
 
-Kolejne zmiany wypchnięte do podłączonego repozytorium mogą być automatycznie wdrażane przez Vercel.
+W ustawieniach projektu Vercel dodaj `NEXT_PUBLIC_SUPABASE_URL` i `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` dla odpowiednich środowisk, następnie wykonaj nowe wdrożenie. To wartości publiczne; nigdy nie umieszczaj tam sekretów z prefiksem `NEXT_PUBLIC_`. Ustawienia logowania Supabase muszą dopuszczać adres wdrożenia.
 
-## Publikowanie kolejnych zmian
+Po zapisie zmian w Git i wykonaniu `git push` Vercel tworzy nowe wdrożenie. Gałąź produkcyjna publikuje stronę główną, a pozostałe gałęzie zazwyczaj tworzą podgląd. Sam zapis pliku nie publikuje zmian.
 
-Po zmianie plików zapisz je w Git i wyślij na GitHuba, na przykład:
+## Przed publicznym uruchomieniem
 
-```powershell
-git add index.html style.css
-git commit -m "Aktualizacja strony"
-git push
-```
-
-Jeśli zmieniasz inne pliki lub dodajesz nowe, dodaj je również za pomocą `git add`, podając ich nazwy. Nie dodawaj haseł, tokenów ani innych sekretów do repozytorium.
-
-Vercel automatycznie rozpoczyna wdrożenie po wysłaniu zmian. Zmiany na gałęzi produkcyjnej (zwykle `main`) trafiają na główny adres strony; inne gałęzie zazwyczaj otrzymują osobne adresy podglądu. Sama edycja i zapis pliku na komputerze nie powodują publikacji — potrzebne są commit i push. Status wdrożenia można sprawdzić w zakładce **Deployments** projektu w Vercel.
+To prototyp, nie gotowy serwis produkcyjny. Przed otwarciem rejestracji należy m.in. wdrożyć i przetestować moderację zgłoszeń, ochronę przed spamem i nadużyciami, zasady dotyczące treści, zarządzanie kontami oraz kopie zapasowe. Publiczne pliki są dostępne każdemu, kto zna ich adres. Maksymalny rozmiar pojedynczego pliku wynosi 10 MiB; koszty i limity Supabase oraz Vercel należy monitorować.
