@@ -16,3 +16,17 @@ Prosty punkt wyjścia oparty na HTML i CSS. Nie wymaga instalowania zależności
 4. Wybierz **Deploy**. Po zakończeniu wdrożenia Vercel udostępni adres strony.
 
 Kolejne zmiany wypchnięte do podłączonego repozytorium mogą być automatycznie wdrażane przez Vercel.
+
+## Publikowanie kolejnych zmian
+
+Po zmianie plików zapisz je w Git i wyślij na GitHuba, na przykład:
+
+```powershell
+git add index.html style.css
+git commit -m "Aktualizacja strony"
+git push
+```
+
+Jeśli zmieniasz inne pliki lub dodajesz nowe, dodaj je również za pomocą `git add`, podając ich nazwy. Nie dodawaj haseł, tokenów ani innych sekretów do repozytorium.
+
+Vercel automatycznie rozpoczyna wdrożenie po wysłaniu zmian. Zmiany na gałęzi produkcyjnej (zwykle `main`) trafiają na główny adres strony; inne gałęzie zazwyczaj otrzymują osobne adresy podglądu. Sama edycja i zapis pliku na komputerze nie powodują publikacji — potrzebne są commit i push. Status wdrożenia można sprawdzić w zakładce **Deployments** projektu w Vercel.
