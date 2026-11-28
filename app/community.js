@@ -191,6 +191,14 @@ export default function Community() {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [theme, setTheme] = useState("light");
+  const [following, setFollowing] = useState([]);
+  const [followingOwner, setFollowingOwner] = useState(null);
+  const [followingLoading, setFollowingLoading] = useState(false);
+  const [followingError, setFollowingError] = useState(null);
+  const [followerCount, setFollowerCount] = useState(null);
+  const [followerCountError, setFollowerCountError] = useState(null);
+  const [followBusy, setFollowBusy] = useState(false);
+  const [followVersion, setFollowVersion] = useState(0);
 
   const notify = useCallback((message, type = "success") => setNotice({ message, type }), []);
 
@@ -281,6 +289,77 @@ export default function Community() {
     });
   }, [profileId, profile, notify]);
 
+  useEffect(() => {
+    let active = true;
+    if (!supabase || !user?.id) {
+      setFollowing([]);
+      setFollowingOwner(null);
+      setFollowingError(null);
+      setFollowingLoading(false);
+      return () => { active = false; };
+    }
+
+    async function loadFollowing() {
+      setFollowingOwner(null);
+      setFollowingLoading(true);
+      setFollowingError(null);
+      const items = [];
+      let lastId = null;
+      while (active) {
+        let query = supabase.from("follows")
+          .select("following_id, profiles!follows_following_id_fkey(id, display_name)")
+          .eq("follower_id", user.id)
+          .order("following_id")
+          .limit(100);
+        if (lastId) query = query.gt("following_id", lastId);
+        const { data, error } = await query;
+        if (!active) return;
+        if (error || data.some((item) => !item.profiles)) {
+          setFollowing([]);
+          setFollowingError(error?.message || "A followed profile could not be loaded.");
+          setFollowingLoading(false);
+          return;
+        }
+        if (!data.length) break;
+        items.push(...data.map((item) => item.profiles));
+        lastId = data[data.length - 1].following_id;
+      }
+      if (active) {
+        setFollowing(items);
+        setFollowingOwner(user.id);
+        setFollowingLoading(false);
+      }
+    }
+    loadFollowing();
+    return () => { active = false; };
+  }, [user?.id, followVersion]);
+
+  useEffect(() => {
+    let active = true;
+    setFollowerCount(null);
+    setFollowerCountError(null);
+    if (!supabase || !profileId) return () => { active = false; };
+    supabase.rpc("get_follower_count", { profile_id: profileId }).then(({ data, error }) => {
+      if (!active) return;
+      if (error) setFollowerCountError(error.message);
+      else setFollowerCount(data);
+    });
+    return () => { active = false; };
+  }, [profileId, followVersion]);
+
+  async function toggleFollow() {
+    if (!user) { setDialog(true); return; }
+    if (followingOwner !== user.id || !viewProfile || user.id === viewProfile.id) return;
+    const isFollowing = following.some((item) => item.id === viewProfile.id);
+    setFollowBusy(true);
+    const result = isFollowing
+      ? await supabase.from("follows").delete().eq("follower_id", user.id).eq("following_id", viewProfile.id)
+      : await supabase.from("follows").insert({ follower_id: user.id, following_id: viewProfile.id });
+    if (result.error) notify(`Could not ${isFollowing ? "unfollow" : "follow"}: ${result.error.message}`, "error");
+    else setFollowVersion((current) => current + 1);
+    setFollowBusy(false);
+  }
+
   async function publish(event) {
     event.preventDefault();
     if (!user) { setDialog(true); return; }
@@ -347,13 +426,15 @@ export default function Community() {
           <button className="primary-button new-post" onClick={startPost}><Plus size={19} /><span>New post</span></button>
         </div>
       </header>
+      <div className={`content-layout${user ? " with-following" : ""}`}>
       <main className="main-column">
         {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss message"><X size={17} /></button></div>}
         {postId ? <div className="post-detail-heading"><a href="/" className="back-link"><ArrowLeft size={18} /> Back to feed</a><h1>Post</h1></div>
           : <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFILE" : "COMMUNITY"}</p><h1>{profileId ? "User profile" : "Explore"}</h1><p>{profileId ? "Posts and information about this user." : "Posts, conversations and ideas from the community."}</p></div></div>}
         {!postId && (profileId ? <section className="profile-card">
-          {viewProfile ? <><Avatar name={viewProfile.display_name} large /><div><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "No bio yet."}</p></div></> : <p className="muted">Profile not found or still loading.</p>}
-          {user?.id === profileId && <button className="outline-button" onClick={() => setEditing(true)}>Edit profile</button>}
+          {viewProfile ? <><Avatar name={viewProfile.display_name} large /><div className="profile-info"><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "No bio yet."}</p><p className="follower-count">{followerCountError ? <>Could not load followers. <button className="text-button" onClick={() => setFollowVersion((current) => current + 1)}>Try again</button></> : followerCount === null ? "Loading followers..." : `${followerCount} ${followerCount === 1 ? "follower" : "followers"}`}</p></div>
+            {user?.id === profileId ? <button className="outline-button profile-action" onClick={() => setEditing(true)}>Edit profile</button> : <button className="primary-button profile-action" onClick={toggleFollow} disabled={followBusy || (!!user && (followingLoading || followingOwner !== user.id))} aria-pressed={user ? followingOwner === user.id && following.some((item) => item.id === profileId) : undefined}>{followBusy ? "Please wait..." : user && followingOwner === user.id && following.some((item) => item.id === profileId) ? "Unfollow" : "Follow"}</button>}
+          </> : <p className="muted">Profile not found or still loading.</p>}
         </section> : <>
           <form id="composer" className="composer" onSubmit={publish}>
             <div className="composer-label">NEW POST <span>01</span></div>
@@ -367,6 +448,15 @@ export default function Community() {
           {loading ? <div className="empty-state">Loading posts...</div> : feedError ? <div className="empty-state">Could not load posts. <button className="outline-button" onClick={refresh}>Try again</button></div> : posts.length ? posts.map((post) => <Post key={post.id} post={post} user={user} notify={notify} refresh={refresh} requestLogin={() => setDialog(true)} detail={!!postId} focusComment={focusComment} />) : postId ? <div className="empty-state">Post not found or no longer available.</div> : <div className="empty-state"><span className="empty-icon"><MessageCircle size={23} /></span><h3>The conversation starts here.</h3><p>There are no posts yet. {profileId ? "" : "Will yours be the first?"}</p></div>}
         </div>
       </main>
+      {user && <aside className="following-sidebar" aria-labelledby="following-title">
+        <p className="overline">YOUR COMMUNITY</p>
+        <h2 id="following-title">Following</h2>
+        {followingLoading || (!followingError && followingOwner !== user.id) ? <p className="following-message">Loading...</p>
+          : followingError ? <p className="following-message">Could not load following: {followingError} <button className="text-button" onClick={() => setFollowVersion((current) => current + 1)}>Try again</button></p>
+          : following.length ? <ul className="following-list">{following.map((item) => <li key={item.id}><a href={`/?profil=${item.id}`}><Avatar name={item.display_name} /><span>{item.display_name}</span></a></li>)}</ul>
+          : <p className="following-message">People you follow will appear here.</p>}
+      </aside>}
+      </div>
 
       {dialog && supabase && <AuthDialog close={() => setDialog(false)} notify={notify} />}
       {editing && user && <div className="modal-backdrop" onClick={() => setEditing(false)}>

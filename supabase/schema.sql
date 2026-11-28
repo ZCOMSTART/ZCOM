@@ -37,6 +37,16 @@ create table public.likes (
   primary key (post_id, user_id)
 );
 
+create table public.follows (
+  follower_id uuid not null references public.profiles(id) on delete cascade,
+  following_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (follower_id, following_id),
+  check (follower_id <> following_id)
+);
+
+create index follows_following_id_idx on public.follows (following_id);
+
 create table public.reports (
   id uuid primary key default gen_random_uuid(),
   post_id uuid not null references public.posts(id) on delete cascade,
@@ -70,12 +80,28 @@ alter table public.profiles enable row level security;
 alter table public.posts enable row level security;
 alter table public.comments enable row level security;
 alter table public.likes enable row level security;
+alter table public.follows enable row level security;
 alter table public.reports enable row level security;
 
 grant select on public.profiles, public.posts, public.comments, public.likes to anon, authenticated;
 grant update (display_name, bio) on public.profiles to authenticated;
 grant insert, delete on public.posts, public.comments, public.likes to authenticated;
 grant insert on public.reports to authenticated;
+revoke all on public.follows from anon, authenticated;
+grant select, insert, delete on public.follows to authenticated;
+
+create function public.get_follower_count(profile_id uuid)
+returns bigint
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*) from public.follows where following_id = profile_id;
+$$;
+
+revoke all on function public.get_follower_count(uuid) from public;
+grant execute on function public.get_follower_count(uuid) to anon, authenticated;
 
 create policy "Profiles are public" on public.profiles for select using (true);
 create policy "Users edit their own profile" on public.profiles for update to authenticated
@@ -103,6 +129,12 @@ create policy "Users remove their own likes" on public.likes for delete to authe
   using (auth.uid() = user_id);
 create policy "Users report posts" on public.reports for insert to authenticated
   with check (auth.uid() = user_id);
+create policy "Users see their own follows" on public.follows for select to authenticated
+  using (auth.uid() = follower_id);
+create policy "Users follow from their own account" on public.follows for insert to authenticated
+  with check (auth.uid() = follower_id);
+create policy "Users remove their own follows" on public.follows for delete to authenticated
+  using (auth.uid() = follower_id);
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (

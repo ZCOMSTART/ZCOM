@@ -5,6 +5,7 @@ Wersja robocza aplikacji społecznościowej oparta na Next.js i Supabase. Wpisy 
 Interfejs dopasowuje się do szerokości ekranu. Przełącznik na górnym pasku zmienia jasny i ciemny motyw oraz zapamiętuje wybór w przeglądarce. Daty wpisów są wyświetlane z godziną w lokalnej strefie czasowej użytkownika.
 Językiem interfejsu jest angielski; treści i nazwy podane przez użytkowników pozostają bez zmian.
 Kliknięcie wpisu otwiera jego osobny widok z komentarzami. Ikona komentarzy otwiera ten sam widok i kieruje zalogowanego użytkownika do pola komentarza.
+Na profilach można zobaczyć liczbę obserwujących; zalogowani użytkownicy mogą obserwować inne konta. Lista obserwowanych jest widoczna tylko dla jej właściciela, obok wpisów lub pod nimi na małych ekranach.
 
 ## Uruchomienie lokalne
 
@@ -15,6 +16,7 @@ Kliknięcie wpisu otwiera jego osobny widok z komentarzami. Ikona komentarzy otw
 5. Uruchom `npm run dev` (lub `npm.cmd run dev`) i otwórz `http://localhost:3000`.
 
 W istniejącej bazie utworzonej przed zmianą domyślnej nazwy profilu uruchom raz `supabase/english-profile-default.sql` w SQL Editor. Skrypt zmienia domyślną nazwę nowych profili bez modyfikowania istniejących.
+W istniejącej bazie przed wdrożeniem funkcji obserwowania uruchom raz `supabase/follows.sql` w SQL Editor. Nowe projekty korzystające z `supabase/schema.sql` nie potrzebują tego dodatkowego skryptu.
 
 Logowanie przez Google wymaga dodatkowego skonfigurowania dostawcy Google w Supabase i klienta OAuth w Google Cloud. Adres przekierowania do wpisania w Google jest pokazany w ustawieniach dostawcy Google w Supabase. Sekret klienta należy wpisać w panelu Supabase, a nie do kodu ani repozytorium. Po konfiguracji ustaw `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true` i wykonaj nowe wdrożenie (lokalnie uruchom ponownie serwer). Szczegóły: [dokumentacja Supabase](https://supabase.com/docs/guides/auth/social-login/auth-google).
 
