@@ -88,12 +88,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .new-post { margin-left: 8px; }
 
 .content-layout { width: min(90%, 1500px); margin-inline: auto; }
-.content-layout.with-following { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 24px; align-items: start; }
+.content-layout.with-following { display: grid; grid-template-columns: 260px minmax(0, 1fr) 260px; gap: 24px; align-items: start; }
+.content-layout.with-following .main-column { grid-column: 2; }
 .main-column { min-width: 0; padding-bottom: 60px; }
-.following-sidebar { min-width: 0; margin-top: 40px; padding: 22px 18px; background: var(--surface); }
-.following-sidebar h2 { margin: 8px 0 16px; font-size: 22px; }
+.following-sidebar { position: fixed; top: 72px; bottom: 0; left: max(5%, calc((100% - 1500px) / 2)); display: flex; flex-direction: column; width: 260px; padding: 22px 18px; background: var(--surface); }
+.following-sidebar h2 { margin: 0 0 16px; font-size: 22px; }
 .following-message { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
-.following-list { display: grid; gap: 4px; max-height: 480px; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
+.following-list { display: grid; gap: 4px; min-height: 0; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
 .following-list a { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px; }
 .following-list a:hover { background: var(--surface-alt); }
 .following-list .avatar { border: 1px solid var(--avatar-outline); }
@@ -209,6 +210,8 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
   .nav { order: 3; width: 100%; }
   .nav-link { min-height: 44px; padding-inline: 10px; }
   .content-layout { width: calc(100% - 32px); }
+  .content-layout.with-following { grid-template-columns: 200px minmax(0, 1fr) 200px; }
+  .following-sidebar { top: 106px; left: 16px; width: 200px; }
   .main-column { padding-bottom: 40px; }
   .page-heading { min-height: 125px; }
   .composer-top { padding-inline: 15px; }
@@ -219,8 +222,9 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
 }
 @media (max-width: 800px) {
   .content-layout.with-following { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .content-layout.with-following .main-column { padding-bottom: 0; }
-  .following-sidebar { margin: 28px 0 40px; }
+  .content-layout.with-following .main-column { grid-column: auto; padding-bottom: 0; }
+  .following-sidebar { position: static; width: auto; margin: 28px 0 40px; }
+  .following-list { max-height: 480px; }
 }
 @media (max-width: 380px) {
   .header-button span { display: none; }

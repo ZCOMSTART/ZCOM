@@ -449,7 +449,6 @@ export default function Community() {
         </div>
       </main>
       {user && <aside className="following-sidebar" aria-labelledby="following-title">
-        <p className="overline">YOUR COMMUNITY</p>
         <h2 id="following-title">Following</h2>
         {followingLoading || (!followingError && followingOwner !== user.id) ? <p className="following-message">Loading...</p>
           : followingError ? <p className="following-message">Could not load following: {followingError} <button className="text-button" onClick={() => setFollowVersion((current) => current + 1)}>Try again</button></p>
