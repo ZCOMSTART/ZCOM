@@ -106,7 +106,7 @@ create policy "Users report posts" on public.reports for insert to authenticated
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
-  'post-media', 'post-media', true, 10485760,
+  'post-media', 'post-media', true, 10000000,
   array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime']
 );
 

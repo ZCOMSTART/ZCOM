@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const MAX_FILE_SIZE = 10_000_000;
 const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
 const FILE_TYPES = {
   "image/jpeg": "jpg",

@@ -20,4 +20,4 @@ Po zapisie zmian w Git i wykonaniu `git push` Vercel tworzy nowe wdrożenie. Ga�
 
 ## Przed publicznym uruchomieniem
 
-To prototyp, nie gotowy serwis produkcyjny. Przed otwarciem rejestracji należy m.in. wdrożyć i przetestować moderację zgłoszeń, ochronę przed spamem i nadużyciami, zasady dotyczące treści, zarządzanie kontami oraz kopie zapasowe. Publiczne pliki są dostępne każdemu, kto zna ich adres. Maksymalny rozmiar pojedynczego pliku wynosi 10 MiB; koszty i limity Supabase oraz Vercel należy monitorować.
+To prototyp, nie gotowy serwis produkcyjny. Przed otwarciem rejestracji należy m.in. wdrożyć i przetestować moderację zgłoszeń, ochronę przed spamem i nadużyciami, zasady dotyczące treści, zarządzanie kontami oraz kopie zapasowe. Publiczne pliki są dostępne każdemu, kto zna ich adres. Maksymalny rozmiar pojedynczego pliku wynosi 10 MB (10 000 000 bajtów); koszty i limity Supabase oraz Vercel należy monitorować.
