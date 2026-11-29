@@ -1,9 +1,18 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { resizeWindow } from "../app/window-geometry.mjs";
+import { interpolateRect, resizeWindow } from "../app/window-geometry.mjs";
 
 const rect = { x: 300, y: 150, width: 520, height: 500 };
 const viewport = { width: 1200, height: 900, top: 72 };
+
+test("morphs smoothly between card and window bounds in both directions", () => {
+  const card = { x: 900, y: 200, width: 260, height: 64 };
+  const window = { x: 600, y: 180, width: 520, height: 600 };
+  assert.deepEqual(interpolateRect(card, window, 0), card);
+  assert.deepEqual(interpolateRect(card, window, 0.5), { x: 750, y: 190, width: 390, height: 332 });
+  assert.deepEqual(interpolateRect(card, window, 1), window);
+  assert.deepEqual(interpolateRect(window, card, 0.5), interpolateRect(card, window, 0.5));
+});
 
 test("resizes opposite edges and corners without moving the fixed sides", () => {
   assert.deepEqual(resizeWindow(rect, "se", 100, -80, viewport), { x: 300, y: 150, width: 620, height: 420 });

@@ -10,6 +10,7 @@ import {
 import { supabase } from "../lib/supabase";
 import ProfileSettings from "./profile-settings";
 import FloatingWindow from "./floating-window";
+import { interpolateRect } from "./window-geometry.mjs";
 
 const MAX_FILE_SIZE = 10_000_000;
 const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
@@ -484,13 +485,21 @@ function NavigationSidebar({ notify, current }) {
     if (desktop && drag.current.type === "post") {
       drag.current.left = event.clientX - drag.current.offsetX;
       drag.current.detach = drag.current.left + drag.current.width / 2 < bounds.left;
-      if (drag.current.detach) {
+      if (drag.current.left < bounds.left) {
         if (drag.current.frame) cancelAnimationFrame(drag.current.frame);
         drag.current.frame = null;
         drag.current.ghostY = event.clientY - drag.current.offset;
         const topbar = document.querySelector(".topbar").getBoundingClientRect().bottom;
         const valid = event.clientY >= topbar && event.clientY < window.innerHeight && event.clientX >= 0;
-        setDragGhost({ x: drag.current.left, y: drag.current.ghostY, width: drag.current.width, height: drag.current.height, label: drag.current.label, valid, previewX: Math.max(0, event.clientX - 160), previewY: event.clientY - 20, topbar, sidebar: window.innerWidth - bounds.left });
+        const progress = valid ? Math.min(1, (bounds.left - drag.current.left) / (drag.current.width / 2)) : 0;
+        const card = { x: drag.current.left, y: drag.current.ghostY, width: drag.current.width, height: drag.current.height };
+        const target = {
+          x: Math.max(0, Math.min(event.clientX - 160, window.innerWidth - 120)),
+          y: Math.max(topbar, Math.min(event.clientY - 20, window.innerHeight - 48)),
+          width: Math.min(520, window.innerWidth - (window.innerWidth <= 1200 ? 220 : 280)),
+          height: Math.max(180, 44 + Math.min(window.innerHeight * .65, 600)),
+        };
+        setDragGhost({ ...interpolateRect(card, target, progress), progress, label: drag.current.label, date: drag.current.date, topbar, sidebar: window.innerWidth - bounds.left });
         setDragVisual(drag.current.key);
         return;
       }
@@ -576,12 +585,12 @@ function NavigationSidebar({ notify, current }) {
         const label = navigationLabel(tab);
         const date = tab.type === "post" && tab.date && !Number.isNaN(Date.parse(tab.date))
           ? new Date(tab.date).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : null;
-        return <div key={key} data-navigation-key={key} className={`navigation-card${navigationKey(tab) === currentKey ? " active" : ""}${tab.type === "post" ? " navigation-card-post" : ""}${dragging ? " dragging" : ""}`} style={{ top: dragging && drag.current?.top !== undefined ? `${drag.current.top}px` : `${top}px` }}>
+        return <div key={key} data-navigation-key={key} className={`navigation-card${navigationKey(tab) === currentKey ? " active" : ""}${tab.type === "post" ? " navigation-card-post" : ""}${dragging ? " dragging" : ""}${dragging && dragGhost ? " morphing" : ""}`} style={{ top: dragging && drag.current?.top !== undefined ? `${drag.current.top}px` : `${top}px` }}>
         <Link href={navigationHref(tab)} draggable={false} className="navigation-card-link" aria-current={navigationKey(tab) === currentKey ? "page" : undefined} title="Drag or use arrow keys to move" onPointerDown={(event) => {
           if (event.button !== 0) return;
           suppressClick.current = false;
           const card = event.currentTarget.getBoundingClientRect();
-          drag.current = { key, type: tab.type, label, card: event.currentTarget.parentElement, offset: event.clientY - card.top, offsetX: event.clientX - card.left, width: card.width, height: card.height, startX: event.clientX, startY: event.clientY, position, original: position, originalTabs: tabsRef.current, moved: false };
+          drag.current = { key, type: tab.type, label, date, card: event.currentTarget.parentElement, offset: event.clientY - card.top, offsetX: event.clientX - card.left, width: card.width, height: card.height, startX: event.clientX, startY: event.clientY, position, original: position, originalTabs: tabsRef.current, moved: false };
           event.currentTarget.setPointerCapture(event.pointerId);
         }} onPointerMove={moveCard} onPointerUp={(event) => {
           if (drag.current?.moved) {
@@ -631,13 +640,10 @@ function NavigationSidebar({ notify, current }) {
     </div>
   </aside>
   {dragGhost && <>
-    {dragGhost.valid && <>
-      <div className="window-placement-backdrop" aria-hidden="true" style={{ top: dragGhost.topbar, right: dragGhost.sidebar }} />
-      <div className="window-placement-preview" aria-hidden="true" style={{ "--window-x": `${dragGhost.previewX}px`, "--window-y": `${dragGhost.previewY}px` }}>
-        <div className="window-titlebar">{dragGhost.label}</div>
-      </div>
-    </>}
-    <div className="navigation-drag-ghost" aria-hidden="true" style={{ left: dragGhost.x, top: dragGhost.y, width: dragGhost.width, height: dragGhost.height }}>{dragGhost.label}</div>
+    <div className="window-placement-backdrop" aria-hidden="true" style={{ top: dragGhost.topbar, right: dragGhost.sidebar, opacity: dragGhost.progress }} />
+    <div className="window-placement-preview" aria-hidden="true" style={{ left: dragGhost.x, top: dragGhost.y, width: dragGhost.width, height: dragGhost.height, borderRadius: dragGhost.progress * 5 }}>
+      <div className="window-preview-label" style={{ height: 64 - 20 * dragGhost.progress }}><span>{dragGhost.label}</span>{dragGhost.date && <time style={{ opacity: 1 - dragGhost.progress }}>{dragGhost.date}</time>}</div>
+    </div>
   </>}
   {desktop && tabs.filter((tab) => tab.window).map((tab) => <FloatingWindow key={tab.window.id} tab={tab} href={navigationHref(tab)} label={navigationLabel(tab)} active={currentKey === "explore"}
     onFocus={() => focusWindow(tab.window.id)}

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Minus, PanelRight, Square, X } from "lucide-react";
-import { resizeWindow } from "./window-geometry.mjs";
+import { interpolateRect, resizeWindow } from "./window-geometry.mjs";
 
 const RESIZE_DIRECTIONS = { n: "top", s: "bottom", e: "right", w: "left", ne: "top right", nw: "top left", se: "bottom right", sw: "bottom left" };
 
@@ -37,16 +37,20 @@ export default function FloatingWindow({ tab, href, label, active, onFocus, onMo
   const top = resizePreview?.y ?? preview?.y ?? tab.window.y;
   const width = resizePreview?.width ?? tab.window.width;
   const height = resizePreview?.height ?? tab.window.height;
-  return <section ref={container} className={`floating-window${tab.window.minimized ? " minimized" : ""}${resizePreview || preview ? " window-interacting" : ""}`} aria-label={label}
-    style={{ "--window-x": `${left}px`, "--window-y": `${top}px`, "--window-width": width ? `${width}px` : undefined, "--window-height": height ? `${height}px` : undefined, zIndex: tab.window.z, visibility: active ? "visible" : "hidden", pointerEvents: active ? undefined : "none" }}
+  const docking = preview?.dockProgress > 0;
+  const cardHeight = tab.type === "post" ? 64 : 48;
+  const date = tab.type === "post" && tab.date && !Number.isNaN(Date.parse(tab.date))
+    ? new Date(tab.date).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : null;
+  return <section ref={container} className={`floating-window${tab.window.minimized ? " minimized" : ""}${resizePreview || preview ? " window-interacting" : ""}${docking ? " window-docking" : ""}`} aria-label={label}
+    style={{ "--window-x": `${left}px`, "--window-y": `${top}px`, "--window-width": width ? `${width}px` : undefined, "--window-height": height ? `${height}px` : undefined, "--dock-progress": preview?.dockProgress || 0, width: docking ? `${preview.width}px` : undefined, height: docking ? `${preview.height}px` : undefined, zIndex: tab.window.z, visibility: active ? "visible" : "hidden", pointerEvents: active ? undefined : "none" }}
     onPointerDown={onFocus}>
-    <div className="window-titlebar">
+    <div className="window-titlebar" style={docking ? { height: 44 + (cardHeight - 44) * preview.dockProgress } : undefined}>
       <div className="window-drag-handle" tabIndex={0} role="button" aria-label={`Move ${label}`}
         title="Drag to move; drop on the right panel to dock. Use arrow keys to move."
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           const bounds = event.currentTarget.closest(".floating-window").getBoundingClientRect();
-          drag.current = { x: event.clientX, y: event.clientY, left: bounds.left, top: bounds.top, moved: false };
+          drag.current = { x: event.clientX, y: event.clientY, left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height, moved: false };
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onPointerMove={(event) => {
@@ -55,7 +59,17 @@ export default function FloatingWindow({ tab, href, label, active, onFocus, onMo
           const dy = event.clientY - drag.current.y;
           if (!drag.current.moved && Math.hypot(dx, dy) < 5) return;
           drag.current.moved = true;
-          setPreview({ x: drag.current.left + dx, y: drag.current.top + dy });
+          const sidebar = document.querySelector(".navigation-sidebar")?.getBoundingClientRect();
+          const topbar = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+          const base = {
+            x: Math.max(0, Math.min(drag.current.left + dx, (sidebar?.left ?? window.innerWidth) - 100)),
+            y: Math.max(topbar, Math.min(drag.current.top + dy, window.innerHeight - 48)),
+            width: drag.current.width, height: drag.current.height,
+          };
+          const inSidebar = sidebar && event.clientY >= sidebar.top && event.clientY <= sidebar.bottom && event.clientX <= sidebar.right;
+          const dockProgress = inSidebar ? Math.max(0, Math.min(1, (event.clientX - sidebar.left) / Math.min(100, sidebar.width / 2))) : 0;
+          const target = sidebar ? { x: sidebar.left, y: Math.max(sidebar.top, Math.min(event.clientY - cardHeight / 2, sidebar.bottom - cardHeight)), width: sidebar.width, height: cardHeight } : base;
+          setPreview({ ...interpolateRect(base, target, dockProgress), dockProgress });
         }}
         onPointerUp={(event) => {
           if (!drag.current) return;
@@ -76,12 +90,13 @@ export default function FloatingWindow({ tab, href, label, active, onFocus, onMo
           onMove({ x: left + offsets[event.key][0], y: top + offsets[event.key][1] });
         }}>
         <span>{label}</span>
+        {docking && date && <time style={{ opacity: Math.max(0, (preview.dockProgress - .4) / .6) }}>{date}</time>}
       </div>
-      <button type="button" className="window-control" onClick={onMinimize} aria-label={`${tab.window.minimized ? "Restore" : "Minimize"} ${label}`}>
+      <button type="button" className="window-control" style={docking ? { flexBasis: 38 * (1 - preview.dockProgress) } : undefined} onClick={onMinimize} aria-label={`${tab.window.minimized ? "Restore" : "Minimize"} ${label}`}>
         {tab.window.minimized ? <Square size={15} /> : <Minus size={17} />}
       </button>
-      <button type="button" className="window-control" onClick={onDock} aria-label={`Dock ${label}`}><PanelRight size={16} /></button>
-      <button type="button" className="window-control window-close" onClick={onClose} aria-label={`Close ${label}`}><X size={17} /></button>
+      <button type="button" className="window-control" style={docking ? { flexBasis: 38 * (1 - preview.dockProgress) } : undefined} onClick={onDock} aria-label={`Dock ${label}`}><PanelRight size={16} /></button>
+      <button type="button" className="window-control window-close" style={docking ? { flexBasis: 38 * (1 - preview.dockProgress) } : undefined} onClick={onClose} aria-label={`Close ${label}`}><X size={17} /></button>
     </div>
     <div className="window-content" hidden={tab.window.minimized}>
       {!ready && <div className="window-loading" role="status">Loading...</div>}

@@ -1,3 +1,8 @@
+export function interpolateRect(from, to, progress) {
+  const amount = Math.max(0, Math.min(1, progress));
+  return Object.fromEntries(["x", "y", "width", "height"].map((key) => [key, from[key] + (to[key] - from[key]) * amount]));
+}
+
 export function resizeWindow(rect, direction, dx, dy, viewport) {
   const minWidth = 260;
   const minHeight = 180;
