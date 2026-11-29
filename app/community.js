@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowUpRight, CircleAlert, Heart, ImagePlus, LogIn, LogOut,
-  MessageCircle, Moon, MoreHorizontal, Plus, Send, Sun, Trash2, UserRound, X,
+  ArrowLeft, ArrowUpRight, CircleAlert, GripVertical, Heart, ImagePlus, LogIn, LogOut,
+  MessageCircle, Moon, MoreHorizontal, Plus, Search, Send, Sun, Trash2, UserRound, X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
@@ -173,12 +173,133 @@ function Post({ post, user, notify, refresh, requestLogin, detail, focusComment 
   );
 }
 
+function SearchResults({ term, type, user, notify, requestLogin }) {
+  const [page, setPage] = useState(0);
+  const [results, setResults] = useState([]);
+  const [hasNext, setHasNext] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const requestId = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const current = ++requestId.current;
+    setLoading(true);
+    setError(null);
+    if (!supabase) {
+      setError("Supabase settings are missing. Check the project setup instructions.");
+      setLoading(false);
+      return;
+    }
+    const pattern = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const query = type === "users"
+      ? supabase.from("profiles").select("id, display_name, bio").regexIMatch("display_name", pattern).order("display_name").order("id")
+      : supabase.from("posts").select("id, user_id, content, media_path, media_type, created_at, profiles!posts_user_id_fkey(display_name), likes(user_id), comments(id, user_id, content, created_at, profiles!comments_user_id_fkey(display_name))").regexIMatch("content", pattern).order("created_at", { ascending: false }).order("id", { ascending: false });
+    const { data, error: queryError } = await query.range(page * 25, page * 25 + 25);
+    if (requestId.current !== current) return;
+    if (queryError) {
+      setError(queryError.message);
+      setResults([]);
+      setHasNext(false);
+    } else {
+      setResults(data.slice(0, 25));
+      setHasNext(data.length > 25);
+    }
+    setLoading(false);
+  }, [term, type, page]);
+
+  useEffect(() => {
+    refresh();
+    return () => { requestId.current += 1; };
+  }, [refresh]);
+
+  return <>
+    <div className="page-heading"><div><p className="overline">ZCOM / SEARCH</p><h1>Search results</h1><p>{type === "users" ? "Users" : "Posts"} matching “{term}”</p></div></div>
+    <div className="feed">
+      {loading ? <div className="empty-state">Searching...</div>
+        : error ? <div className="empty-state">Could not search: {error} <button className="outline-button" onClick={refresh}>Try again</button></div>
+        : !results.length ? <div className="empty-state">No {type === "users" ? "users" : "posts"} found.</div>
+        : type === "users" ? results.map((item) => <a className="user-result" href={`/?profil=${item.id}`} key={item.id}><Avatar name={item.display_name} /><span><span className="user-result-name">{item.display_name}</span>{item.bio && <span className="user-result-bio">{item.bio}</span>}</span></a>)
+        : results.map((post) => <Post key={post.id} post={post} user={user} notify={notify} refresh={refresh} requestLogin={requestLogin} />)}
+    </div>
+    {!loading && !error && (page > 0 || hasNext) && <div className="search-pagination">
+      <button className="outline-button" disabled={page === 0} onClick={() => setPage((current) => current - 1)}>Previous</button>
+      <span>Page {page + 1}</span>
+      <button className="outline-button" disabled={!hasNext} onClick={() => setPage((current) => current + 1)}>Next</button>
+    </div>}
+  </>;
+}
+
+function NavigationSidebar({ notify, active }) {
+  const [position, setPosition] = useState(0);
+  const track = useRef(null);
+  const drag = useRef(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("zcom-explore-position");
+      if (saved !== null && Number.isFinite(Number(saved))) setPosition(Math.max(0, Math.min(1, Number(saved))));
+    } catch {
+      notify("Could not read the Explore card position.", "error");
+    }
+  }, [notify]);
+
+  function savePosition(value) {
+    setPosition(value);
+    try {
+      window.localStorage.setItem("zcom-explore-position", String(value));
+    } catch {
+      notify("Could not save the Explore card position.", "error");
+    }
+  }
+
+  function moveCard(event) {
+    if (!drag.current || !track.current) return;
+    const bounds = track.current.getBoundingClientRect();
+    const available = Math.max(0, bounds.height - 48);
+    const next = available ? Math.max(0, Math.min(1, (event.clientY - bounds.top - drag.current.offset) / available)) : 0;
+    drag.current.position = next;
+    setPosition(next);
+  }
+
+  return <aside className="navigation-sidebar" aria-label="Navigation cards">
+    <div className="navigation-track" ref={track}>
+      <div className="navigation-card" style={{ top: `calc(${position * 100}% - ${position * 48}px)` }}>
+        <button className="card-handle" type="button" aria-label="Move Explore card" title="Drag or use arrow keys to move" onPointerDown={(event) => {
+          const card = event.currentTarget.parentElement.getBoundingClientRect();
+          drag.current = { offset: event.clientY - card.top, position, original: position };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }} onPointerMove={moveCard} onPointerUp={() => {
+          if (drag.current) savePosition(drag.current.position);
+          drag.current = null;
+        }} onPointerCancel={() => {
+          if (drag.current) setPosition(drag.current.original);
+          drag.current = null;
+        }} onKeyDown={(event) => {
+          let next = position;
+          if (event.key === "ArrowUp") next = Math.max(0, position - 0.05);
+          else if (event.key === "ArrowDown") next = Math.min(1, position + 0.05);
+          else if (event.key === "Home") next = 0;
+          else if (event.key === "End") next = 1;
+          else return;
+          event.preventDefault();
+          savePosition(next);
+        }}><GripVertical size={18} /></button>
+        <a href="/" className={active ? "navigation-card-link active" : "navigation-card-link"} aria-current={active ? "page" : undefined}>Explore</a>
+      </div>
+    </div>
+  </aside>;
+}
+
 export default function Community() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [viewProfile, setViewProfile] = useState(null);
   const [profileId, setProfileId] = useState(null);
   const [postId, setPostId] = useState(null);
+  const [searchTerm, setSearchTerm] = useState(null);
+  const [searchInput, setSearchInput] = useState("");
+  const [searchType, setSearchType] = useState("posts");
+  const [activeSearchType, setActiveSearchType] = useState("posts");
   const [focusComment, setFocusComment] = useState(false);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -224,7 +345,7 @@ export default function Community() {
   function startPost() {
     if (!user) {
       setDialog(true);
-    } else if (profileId || postId) {
+    } else if (profileId || postId || searchTerm) {
       window.location.assign("/#composer");
     } else {
       document.getElementById("composer")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -259,16 +380,23 @@ export default function Community() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    setPostId(params.get("post"));
+    const selectedPost = params.get("post");
+    const selectedProfile = params.get("profil");
+    const selectedSearch = !selectedPost && !selectedProfile ? params.get("search")?.trim() : "";
+    setPostId(selectedPost);
     setFocusComment(params.get("comment") === "1");
-    setProfileId(params.get("profil"));
+    setProfileId(selectedProfile);
+    setSearchTerm(selectedSearch || null);
+    setSearchInput(selectedSearch || "");
+    setSearchType(params.get("type") === "users" ? "users" : "posts");
+    setActiveSearchType(params.get("type") === "users" ? "users" : "posts");
     if (!supabase) { refresh(); return; }
     supabase.auth.getSession().then(({ data, error }) => {
       if (error) notify(`Could not read your session: ${error.message}`, "error");
       setUser(data.session?.user ?? null);
     });
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
-    refresh();
+    if (!selectedSearch) refresh();
     return () => subscription.subscription.unsubscribe();
   }, [refresh, notify]);
 
@@ -413,9 +541,13 @@ export default function Community() {
   return (
     <div className="app-shell" data-theme={theme}>
       <header className="topbar">
-        <nav className="nav" aria-label="Main navigation">
-          <a className={!profileId ? "nav-link active" : "nav-link"} href="/" aria-current={!profileId ? "page" : undefined}>Explore</a>
-        </nav>
+        <form className="search-form" action="/" method="get" role="search" onSubmit={(event) => {
+          if (!searchInput.trim()) { event.preventDefault(); notify("Enter a search term.", "error"); }
+        }}>
+          <input name="search" aria-label="Search" placeholder="Search..." value={searchInput} onChange={(event) => setSearchInput(event.target.value)} maxLength={100} />
+          <select name="type" aria-label="Search for" value={searchType} onChange={(event) => setSearchType(event.target.value)}><option value="posts">Posts</option><option value="users">Users</option></select>
+          <button type="submit" className="search-submit" aria-label="Search"><Search size={18} /></button>
+        </form>
         <a href="/" className="logo" aria-label="ZCOM — home">ZCOM</a>
         <div className="top-actions">
           <button className="theme-button" onClick={toggleTheme} aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"} title={theme === "light" ? "Dark mode" : "Light mode"}>{theme === "light" ? <Moon size={19} /> : <Sun size={19} />}</button>
@@ -426,9 +558,10 @@ export default function Community() {
           <button className="primary-button new-post" onClick={startPost}><Plus size={19} /><span>New post</span></button>
         </div>
       </header>
-      <div className={`content-layout${user ? " with-following" : ""}`}>
+      <div className="content-layout">
       <main className="main-column">
         {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss message"><X size={17} /></button></div>}
+        {searchTerm ? <SearchResults key={`${activeSearchType}:${searchTerm}`} term={searchTerm} type={activeSearchType} user={user} notify={notify} requestLogin={() => setDialog(true)} /> : <>
         {postId ? <div className="post-detail-heading"><a href="/" className="back-link"><ArrowLeft size={18} /> Back to feed</a><h1>Post</h1></div>
           : <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFILE" : "COMMUNITY"}</p><h1>{profileId ? "User profile" : "Explore"}</h1><p>{profileId ? "Posts and information about this user." : "Posts, conversations and ideas from the community."}</p></div></div>}
         {!postId && (profileId ? <section className="profile-card">
@@ -447,6 +580,7 @@ export default function Community() {
         <div className="feed">
           {loading ? <div className="empty-state">Loading posts...</div> : feedError ? <div className="empty-state">Could not load posts. <button className="outline-button" onClick={refresh}>Try again</button></div> : posts.length ? posts.map((post) => <Post key={post.id} post={post} user={user} notify={notify} refresh={refresh} requestLogin={() => setDialog(true)} detail={!!postId} focusComment={focusComment} />) : postId ? <div className="empty-state">Post not found or no longer available.</div> : <div className="empty-state"><span className="empty-icon"><MessageCircle size={23} /></span><h3>The conversation starts here.</h3><p>There are no posts yet. {profileId ? "" : "Will yours be the first?"}</p></div>}
         </div>
+        </>}
       </main>
       {user && <aside className="following-sidebar" aria-labelledby="following-title">
         <h2 id="following-title">Following</h2>
@@ -455,6 +589,7 @@ export default function Community() {
           : following.length ? <ul className="following-list">{following.map((item) => <li key={item.id}><a href={`/?profil=${item.id}`}><Avatar name={item.display_name} /><span>{item.display_name}</span></a></li>)}</ul>
           : <p className="following-message">People you follow will appear here.</p>}
       </aside>}
+      <NavigationSidebar notify={notify} active={!profileId && !postId && !searchTerm} />
       </div>
 
       {dialog && supabase && <AuthDialog close={() => setDialog(false)} notify={notify} />}
