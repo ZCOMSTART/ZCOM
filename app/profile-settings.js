@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@supabase/supabase-js";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -83,7 +84,7 @@ function AccountSettings({ user, profile, onProfileChange, Avatar, notify }) {
       <div><button className="primary-button" disabled={busy}>{busy ? "Saving..." : "Save profile"}</button></div>
     </form>
     <p className="settings-hint">Appearance (beta): coming soon.</p>
-    <a className="profile-public-link" href={`/?profil=${user.id}`}>View public profile <ArrowUpRight size={16} /></a>
+    <Link className="profile-public-link" href={`/?profil=${user.id}`}>View public profile <ArrowUpRight size={16} /></Link>
   </>;
 }
 
