@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { interpolateRect, resizeWindow } from "../app/window-geometry.mjs";
+import { interpolateRect, isWindowDockPoint, resizeWindow } from "../app/window-geometry.mjs";
 
 const rect = { x: 300, y: 150, width: 520, height: 500 };
 const viewport = { width: 1200, height: 900, top: 72 };
@@ -12,6 +12,16 @@ test("morphs smoothly between card and window bounds in both directions", () => 
   assert.deepEqual(interpolateRect(card, window, 0.5), { x: 750, y: 190, width: 390, height: 332 });
   assert.deepEqual(interpolateRect(card, window, 1), window);
   assert.deepEqual(interpolateRect(window, card, 0.5), interpolateRect(card, window, 0.5));
+});
+
+test("docks over the sidebar and the part of the top bar above it", () => {
+  const sidebar = { left: 940, right: 1200, top: 72, bottom: 900 };
+  assert.equal(isWindowDockPoint(1000, 20, sidebar), true);
+  assert.equal(isWindowDockPoint(1000, 400, sidebar), true);
+  assert.equal(isWindowDockPoint(939, 20, sidebar), false);
+  assert.equal(isWindowDockPoint(1000, -1, sidebar), false);
+  assert.equal(isWindowDockPoint(1000, 901, sidebar), false);
+  assert.equal(isWindowDockPoint(1000, 20, null), false);
 });
 
 test("resizes opposite edges and corners without moving the fixed sides", () => {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Minus, PanelRight, Square, X } from "lucide-react";
-import { interpolateRect, resizeWindow } from "./window-geometry.mjs";
+import { interpolateRect, isWindowDockPoint, resizeWindow } from "./window-geometry.mjs";
 
 const RESIZE_DIRECTIONS = { n: "top", s: "bottom", e: "right", w: "left", ne: "top right", nw: "top left", se: "bottom right", sw: "bottom left" };
 
@@ -66,7 +66,7 @@ export default function FloatingWindow({ tab, href, label, active, onFocus, onMo
             y: Math.max(topbar, Math.min(drag.current.top + dy, window.innerHeight - 48)),
             width: drag.current.width, height: drag.current.height,
           };
-          const inSidebar = sidebar && event.clientY >= sidebar.top && event.clientY <= sidebar.bottom && event.clientX <= sidebar.right;
+          const inSidebar = isWindowDockPoint(event.clientX, event.clientY, sidebar);
           const dockProgress = inSidebar ? Math.max(0, Math.min(1, (event.clientX - sidebar.left) / Math.min(100, sidebar.width / 2))) : 0;
           const target = sidebar ? { x: sidebar.left, y: Math.max(sidebar.top, Math.min(event.clientY - cardHeight / 2, sidebar.bottom - cardHeight)), width: sidebar.width, height: cardHeight } : base;
           setPreview({ ...interpolateRect(base, target, dockProgress), dockProgress });
@@ -75,7 +75,7 @@ export default function FloatingWindow({ tab, href, label, active, onFocus, onMo
           if (!drag.current) return;
           if (drag.current.moved) {
             const sidebar = document.querySelector(".navigation-sidebar")?.getBoundingClientRect();
-            if (sidebar && event.clientX >= sidebar.left && event.clientX <= sidebar.right && event.clientY >= sidebar.top && event.clientY <= sidebar.bottom) onDock();
+            if (isWindowDockPoint(event.clientX, event.clientY, sidebar)) onDock();
             else onMove({ x: drag.current.left + event.clientX - drag.current.x, y: drag.current.top + event.clientY - drag.current.y });
           }
           drag.current = null;

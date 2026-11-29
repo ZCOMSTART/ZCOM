@@ -3,6 +3,10 @@ export function interpolateRect(from, to, progress) {
   return Object.fromEntries(["x", "y", "width", "height"].map((key) => [key, from[key] + (to[key] - from[key]) * amount]));
 }
 
+export function isWindowDockPoint(x, y, sidebar) {
+  return !!sidebar && x >= sidebar.left && x <= sidebar.right && y >= 0 && y <= sidebar.bottom;
+}
+
 export function resizeWindow(rect, direction, dx, dy, viewport) {
   const minWidth = 260;
   const minHeight = 180;
