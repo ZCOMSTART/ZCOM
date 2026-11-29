@@ -101,13 +101,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .following-list a > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .text-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; }
 .text-button:hover { text-decoration: underline; }
-.navigation-sidebar { position: fixed; top: 72px; right: 0; bottom: 0; width: 260px; padding: 22px 18px; background: var(--surface); }
+.navigation-sidebar { position: fixed; top: 72px; right: 0; bottom: 0; width: 260px; padding: 22px 0; background: var(--surface); }
 .navigation-track { position: relative; height: 100%; }
-.navigation-card { position: absolute; left: 0; right: 0; display: flex; height: 48px; background: var(--surface-alt); }
-.card-handle { display: grid; place-items: center; width: 38px; border: 0; background: transparent; color: var(--muted); cursor: grab; touch-action: none; }
-.card-handle:active { cursor: grabbing; }
-.navigation-card-link { display: flex; align-items: center; flex: 1; padding: 0 12px; color: var(--ink); }
-.navigation-card-link:hover, .navigation-card-link.active { background: var(--accent-soft); color: var(--accent); }
+.navigation-card { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: center; height: 48px; background: var(--surface-alt); color: var(--ink); cursor: grab; touch-action: none; user-select: none; }
+.navigation-card:active { cursor: grabbing; }
+.navigation-card:hover, .navigation-card.active { background: var(--accent-soft); color: var(--accent); }
 .user-result { display: flex; align-items: center; gap: 15px; min-width: 0; padding: 20px; background: var(--surface); }
 .user-result:hover { background: var(--post-hover); }
 .user-result .avatar { border: 1px solid var(--avatar-outline); }
@@ -238,7 +236,7 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
   .content-layout .main-column { grid-column: 1; grid-row: 2; padding-bottom: 0; }
   .following-sidebar { position: static; width: auto; margin: 28px 0 40px; }
   .following-list { max-height: 480px; }
-  .navigation-sidebar { position: static; grid-row: 1; width: auto; height: 140px; margin-top: 16px; padding: 12px; }
+  .navigation-sidebar { position: static; grid-row: 1; width: auto; height: 140px; margin-top: 16px; padding: 12px 0; }
 }
 @media (max-width: 380px) {
   .header-button span { display: none; }

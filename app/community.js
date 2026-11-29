@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowUpRight, CircleAlert, GripVertical, Heart, ImagePlus, LogIn, LogOut,
+  ArrowLeft, ArrowUpRight, CircleAlert, Heart, ImagePlus, LogIn, LogOut,
   MessageCircle, Moon, MoreHorizontal, Plus, Search, Send, Sun, Trash2, UserRound, X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -233,6 +233,7 @@ function NavigationSidebar({ notify, active }) {
   const [position, setPosition] = useState(0);
   const track = useRef(null);
   const drag = useRef(null);
+  const suppressClick = useRef(false);
 
   useEffect(() => {
     try {
@@ -254,6 +255,8 @@ function NavigationSidebar({ notify, active }) {
 
   function moveCard(event) {
     if (!drag.current || !track.current) return;
+    if (!drag.current.moved && Math.hypot(event.clientX - drag.current.startX, event.clientY - drag.current.startY) < 5) return;
+    drag.current.moved = true;
     const bounds = track.current.getBoundingClientRect();
     const available = Math.max(0, bounds.height - 48);
     const next = available ? Math.max(0, Math.min(1, (event.clientY - bounds.top - drag.current.offset) / available)) : 0;
@@ -263,17 +266,24 @@ function NavigationSidebar({ notify, active }) {
 
   return <aside className="navigation-sidebar" aria-label="Navigation cards">
     <div className="navigation-track" ref={track}>
-      <div className="navigation-card" style={{ top: `calc(${position * 100}% - ${position * 48}px)` }}>
-        <button className="card-handle" type="button" aria-label="Move Explore card" title="Drag or use arrow keys to move" onPointerDown={(event) => {
-          const card = event.currentTarget.parentElement.getBoundingClientRect();
-          drag.current = { offset: event.clientY - card.top, position, original: position };
+      <a href="/" draggable={false} className={active ? "navigation-card active" : "navigation-card"} style={{ top: `calc(${position * 100}% - ${position * 48}px)` }} aria-current={active ? "page" : undefined} title="Drag or use arrow keys to move" onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          suppressClick.current = false;
+          const card = event.currentTarget.getBoundingClientRect();
+          drag.current = { offset: event.clientY - card.top, startX: event.clientX, startY: event.clientY, position, original: position, moved: false };
           event.currentTarget.setPointerCapture(event.pointerId);
         }} onPointerMove={moveCard} onPointerUp={() => {
-          if (drag.current) savePosition(drag.current.position);
+          if (drag.current?.moved) {
+            suppressClick.current = true;
+            savePosition(drag.current.position);
+          }
           drag.current = null;
         }} onPointerCancel={() => {
           if (drag.current) setPosition(drag.current.original);
           drag.current = null;
+        }} onClick={(event) => {
+          if (suppressClick.current && event.detail !== 0) event.preventDefault();
+          suppressClick.current = false;
         }} onKeyDown={(event) => {
           let next = position;
           if (event.key === "ArrowUp") next = Math.max(0, position - 0.05);
@@ -283,9 +293,7 @@ function NavigationSidebar({ notify, active }) {
           else return;
           event.preventDefault();
           savePosition(next);
-        }}><GripVertical size={18} /></button>
-        <a href="/" className={active ? "navigation-card-link active" : "navigation-card-link"} aria-current={active ? "page" : undefined}>Explore</a>
-      </div>
+        }}>Explore</a>
     </div>
   </aside>;
 }
