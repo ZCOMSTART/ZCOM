@@ -436,7 +436,7 @@ function NavigationSidebar({ notify, current }) {
     const index = tabsRef.current.findIndex((item) => navigationKey(item) === key);
     const previous = tabsRef.current;
     const remaining = tabsRef.current.filter((item) => navigationKey(item) !== key);
-    closing.current = key;
+    if (key === currentKey) closing.current = key;
     const saved = updateTabs(remaining);
     if (key === currentKey) {
       if (!saved) {
