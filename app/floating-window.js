@@ -2,12 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Minus, PanelRight, Square, X } from "lucide-react";
+import { resizeWindow } from "./window-geometry.mjs";
 
-export default function FloatingWindow({ tab, href, label, active, onFocus, onMove, onDock, onClose, onMinimize, onNavigate }) {
+const RESIZE_DIRECTIONS = { n: "top", s: "bottom", e: "right", w: "left", ne: "top right", nw: "top left", se: "bottom right", sw: "bottom left" };
+
+export default function FloatingWindow({ tab, href, label, active, onFocus, onMove, onResize, onDock, onClose, onMinimize, onNavigate }) {
   const frame = useRef(null);
+  const container = useRef(null);
   const initialHref = useRef(href);
   const drag = useRef(null);
+  const resize = useRef(null);
   const [preview, setPreview] = useState(null);
+  const [resizePreview, setResizePreview] = useState(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -22,10 +28,17 @@ export default function FloatingWindow({ tab, href, label, active, onFocus, onMo
     return () => window.removeEventListener("message", receive);
   }, [onNavigate, onFocus]);
 
-  const left = preview?.x ?? tab.window.x;
-  const top = preview?.y ?? tab.window.y;
-  return <section className={`floating-window${tab.window.minimized ? " minimized" : ""}`} aria-label={label}
-    style={{ "--window-x": `${left}px`, "--window-y": `${top}px`, zIndex: tab.window.z, visibility: active ? "visible" : "hidden", pointerEvents: active ? undefined : "none" }}
+  function resizeFrom(rect, direction, dx, dy) {
+    const top = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+    return resizeWindow(rect, direction, dx, dy, { width: window.innerWidth, height: window.innerHeight, top });
+  }
+
+  const left = resizePreview?.x ?? preview?.x ?? tab.window.x;
+  const top = resizePreview?.y ?? preview?.y ?? tab.window.y;
+  const width = resizePreview?.width ?? tab.window.width;
+  const height = resizePreview?.height ?? tab.window.height;
+  return <section ref={container} className={`floating-window${tab.window.minimized ? " minimized" : ""}${resizePreview || preview ? " window-interacting" : ""}`} aria-label={label}
+    style={{ "--window-x": `${left}px`, "--window-y": `${top}px`, "--window-width": width ? `${width}px` : undefined, "--window-height": height ? `${height}px` : undefined, zIndex: tab.window.z, visibility: active ? "visible" : "hidden", pointerEvents: active ? undefined : "none" }}
     onPointerDown={onFocus}>
     <div className="window-titlebar">
       <div className="window-drag-handle" tabIndex={0} role="button" aria-label={`Move ${label}`}
@@ -74,5 +87,36 @@ export default function FloatingWindow({ tab, href, label, active, onFocus, onMo
       {!ready && <div className="window-loading" role="status">Loading...</div>}
       <iframe ref={frame} src={initialHref.current} title={label} className={ready ? "" : "window-frame-loading"} />
     </div>
+    {!tab.window.minimized && Object.entries(RESIZE_DIRECTIONS).map(([direction, name]) => <div
+      key={direction} className={`window-resize window-resize-${direction}`} role="button" tabIndex={0}
+      aria-label={`Resize ${label} from ${name}`} title="Drag or use arrow keys to resize"
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        const { x, y, width, height } = container.current.getBoundingClientRect();
+        resize.current = { direction, x: event.clientX, y: event.clientY, rect: { x, y, width, height } };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        if (!resize.current) return;
+        const start = resize.current;
+        setResizePreview(resizeFrom(start.rect, start.direction, event.clientX - start.x, event.clientY - start.y));
+      }}
+      onPointerUp={(event) => {
+        if (!resize.current) return;
+        const start = resize.current;
+        onResize(resizeFrom(start.rect, start.direction, event.clientX - start.x, event.clientY - start.y));
+        resize.current = null;
+        setResizePreview(null);
+      }}
+      onPointerCancel={() => { resize.current = null; setResizePreview(null); }}
+      onLostPointerCapture={() => { resize.current = null; setResizePreview(null); }}
+      onKeyDown={(event) => {
+        const offsets = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] };
+        const offset = offsets[event.key];
+        if (!offset) return;
+        event.preventDefault();
+        const { x, y, width, height } = container.current.getBoundingClientRect();
+        onResize(resizeFrom({ x, y, width, height }, direction, offset[0], offset[1]));
+      }} />)}
   </section>;
 }

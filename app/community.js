@@ -321,6 +321,11 @@ function NavigationSidebar({ notify, current }) {
             if (typeof win.id !== "string" || !win.id || !Number.isFinite(win.x) || !Number.isFinite(win.y) ||
                 !Number.isFinite(win.z) || typeof win.minimized !== "boolean") throw new Error("Invalid saved window");
             entry.window = { id: win.id, x: win.x, y: win.y, z: win.z, minimized: win.minimized };
+            if (win.width !== undefined || win.height !== undefined) {
+              if (!Number.isFinite(win.width) || win.width < 260 || !Number.isFinite(win.height) || win.height < 180) throw new Error("Invalid saved window size");
+              entry.window.width = win.width;
+              entry.window.height = win.height;
+            }
           }
           if (entry.type === "explore") {
             const index = restored.findIndex((item) => item.type === "explore");
@@ -483,7 +488,9 @@ function NavigationSidebar({ notify, current }) {
         if (drag.current.frame) cancelAnimationFrame(drag.current.frame);
         drag.current.frame = null;
         drag.current.ghostY = event.clientY - drag.current.offset;
-        setDragGhost({ x: drag.current.left, y: drag.current.ghostY, width: drag.current.width, height: drag.current.height, label: drag.current.label });
+        const topbar = document.querySelector(".topbar").getBoundingClientRect().bottom;
+        const valid = event.clientY >= topbar && event.clientY < window.innerHeight && event.clientX >= 0;
+        setDragGhost({ x: drag.current.left, y: drag.current.ghostY, width: drag.current.width, height: drag.current.height, label: drag.current.label, valid, previewX: Math.max(0, event.clientX - 160), previewY: event.clientY - 20, topbar, sidebar: window.innerWidth - bounds.left });
         setDragVisual(drag.current.key);
         return;
       }
@@ -623,7 +630,15 @@ function NavigationSidebar({ notify, current }) {
       </div>
     </div>
   </aside>
-  {dragGhost && <div className="navigation-drag-ghost" aria-hidden="true" style={{ left: dragGhost.x, top: dragGhost.y, width: dragGhost.width, height: dragGhost.height }}>{dragGhost.label}</div>}
+  {dragGhost && <>
+    {dragGhost.valid && <>
+      <div className="window-placement-backdrop" aria-hidden="true" style={{ top: dragGhost.topbar, right: dragGhost.sidebar }} />
+      <div className="window-placement-preview" aria-hidden="true" style={{ "--window-x": `${dragGhost.previewX}px`, "--window-y": `${dragGhost.previewY}px` }}>
+        <div className="window-titlebar">{dragGhost.label}</div>
+      </div>
+    </>}
+    <div className="navigation-drag-ghost" aria-hidden="true" style={{ left: dragGhost.x, top: dragGhost.y, width: dragGhost.width, height: dragGhost.height }}>{dragGhost.label}</div>
+  </>}
   {desktop && tabs.filter((tab) => tab.window).map((tab) => <FloatingWindow key={tab.window.id} tab={tab} href={navigationHref(tab)} label={navigationLabel(tab)} active={currentKey === "explore"}
     onFocus={() => focusWindow(tab.window.id)}
     onMove={(point) => {
@@ -631,6 +646,7 @@ function NavigationSidebar({ notify, current }) {
       const topbar = document.querySelector(".topbar")?.getBoundingClientRect();
       updateWindow(tab.window.id, { x: Math.max(0, Math.min(point.x, (sidebar?.left ?? window.innerWidth) - 100)), y: Math.max(topbar?.bottom ?? 0, Math.min(point.y, window.innerHeight - 48)) });
     }}
+    onResize={(bounds) => updateWindow(tab.window.id, bounds)}
     onDock={() => dockWindow(tab.window.id)} onClose={() => closeWindow(tab.window.id)}
     onMinimize={() => updateWindow(tab.window.id, { minimized: !tab.window.minimized })}
     onNavigate={(next) => navigateWindow(tab.window.id, next)} />)}
