@@ -4,7 +4,13 @@ create extension if not exists pgcrypto;
 create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text not null default 'User' check (char_length(trim(display_name)) between 1 and 50),
-  bio text not null default '' check (char_length(bio) <= 160)
+  bio text not null default '' check (char_length(bio) <= 160),
+  avatar_path text check (avatar_path is null or (split_part(avatar_path, '/', 1) = id::text and split_part(avatar_path, '/', 2) = 'avatars'))
+);
+
+create table public.private_profile_settings (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  birth_date date not null check (birth_date <= (current_date - interval '13 years')::date)
 );
 
 create table public.posts (
@@ -77,6 +83,7 @@ select id from auth.users
 on conflict (id) do nothing;
 
 alter table public.profiles enable row level security;
+alter table public.private_profile_settings enable row level security;
 alter table public.posts enable row level security;
 alter table public.comments enable row level security;
 alter table public.likes enable row level security;
@@ -84,7 +91,9 @@ alter table public.follows enable row level security;
 alter table public.reports enable row level security;
 
 grant select on public.profiles, public.posts, public.comments, public.likes to anon, authenticated;
-grant update (display_name, bio) on public.profiles to authenticated;
+grant update (display_name, bio, avatar_path) on public.profiles to authenticated;
+revoke all on public.private_profile_settings from public, anon, authenticated;
+grant select, insert, update on public.private_profile_settings to authenticated;
 grant insert, delete on public.posts, public.comments, public.likes to authenticated;
 grant insert on public.reports to authenticated;
 revoke all on public.follows from anon, authenticated;
@@ -106,6 +115,12 @@ grant execute on function public.get_follower_count(uuid) to anon, authenticated
 create policy "Profiles are public" on public.profiles for select using (true);
 create policy "Users edit their own profile" on public.profiles for update to authenticated
   using (auth.uid() = id) with check (auth.uid() = id);
+create policy "Users read their own private settings" on public.private_profile_settings
+  for select to authenticated using (auth.uid() = user_id);
+create policy "Users create their own private settings" on public.private_profile_settings
+  for insert to authenticated with check (auth.uid() = user_id);
+create policy "Users update their own private settings" on public.private_profile_settings
+  for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "Posts are public" on public.posts for select using (true);
 create policy "Users create their own posts" on public.posts for insert to authenticated
   with check (

@@ -134,6 +134,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .composer-label span { color: var(--muted); }
 .composer-top { display: flex; gap: 15px; padding: 20px 20px 8px; }
 .avatar { flex: 0 0 auto; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 17px; }
+.avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .avatar-large { width: 64px; height: 64px; font-size: 26px; }
 .composer textarea { min-height: 65px; width: 100%; padding: 7px 0; border: 0; resize: vertical; outline: none; background: transparent; color: var(--ink); font-size: 17px; }
 textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
@@ -196,6 +197,22 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
 .profile-form textarea { min-height: 70px; resize: vertical; }
 .profile-public-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 20px; color: var(--accent); font-size: 14px; }
 .profile-public-link:hover { text-decoration: underline; }
+.settings-panel { display: grid; grid-template-columns: minmax(140px, 190px) minmax(0, 1fr); background: var(--surface); }
+.settings-nav { display: flex; flex-direction: column; align-items: stretch; padding: 20px 0; background: var(--surface-alt); }
+.settings-nav button { padding: 13px 20px; border: 0; background: transparent; color: var(--ink); text-align: left; }
+.settings-nav button:hover, .settings-nav button[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
+.settings-nav .settings-signout, .danger-text { color: var(--danger-ink); }
+.settings-nav .settings-signout:hover { color: var(--danger-ink); background: var(--danger-bg); }
+.settings-content { min-width: 0; padding: 28px; }
+.settings-content h2 { margin: 0 0 12px; font-size: 24px; }
+.settings-content h3 { margin: 32px 0 12px; font-size: 18px; }
+.settings-content > .muted { margin: 0 0 24px; }
+.settings-hint { color: var(--muted); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.settings-avatar { display: flex; align-items: center; gap: 16px; }
+.settings-avatar input { max-width: 100%; }
+.settings-avatar .settings-hint { margin: 7px 0; }
+.danger-button { padding: 10px 16px; border: 0; background: var(--danger-bg); color: var(--danger-ink); }
+.settings-cancel { justify-self: start; }
 .notice { position: fixed; top: 84px; right: 20px; z-index: 20; display: flex; align-items: flex-start; gap: 9px; max-width: min(440px, calc(100vw - 40px)); padding: 14px; background: var(--accent-soft); color: var(--ink); font-size: 14px; overflow-wrap: anywhere; box-shadow: 0 6px 20px #0002; }
 .notice.error { background: var(--danger-bg); color: var(--danger-ink); }
 .notice svg { flex: 0 0 auto; }
@@ -227,7 +244,7 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
   .brand-mark { width: 34px; height: 34px; font-size: 21px; }
   .top-actions { min-height: 62px; gap: 3px; }
   .header-button, .account-link { padding: 0 8px; }
-  .account-link span:not(.avatar), .account-link > svg, .logout span { display: none; }
+  .account-link span:not(.avatar), .account-link > svg { display: none; }
   .new-post { margin-left: 2px; padding-inline: 10px; }
   .search-form { order: 3; width: 100%; margin-bottom: 8px; }
   .content-layout { width: calc(100% - 32px); grid-template-columns: 200px minmax(0, 1fr) 200px; }
@@ -247,6 +264,13 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
   .following-sidebar { position: static; width: auto; margin: 28px 0 40px; }
   .following-list { max-height: 480px; }
   .navigation-sidebar { position: static; grid-row: 1; width: auto; height: 140px; margin-top: 16px; padding: 12px 0; }
+}
+@media (max-width: 500px) {
+  .settings-panel { grid-template-columns: 1fr; }
+  .settings-nav { flex-direction: row; flex-wrap: wrap; padding: 4px; }
+  .settings-nav button { padding: 10px; }
+  .settings-content { padding: 20px; }
+  .settings-avatar { align-items: flex-start; }
 }
 @media (max-width: 380px) {
   .header-button span { display: none; }

@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowUpRight, CircleAlert, Heart, ImagePlus, LogIn, LogOut,
+  ArrowLeft, ArrowUpRight, CircleAlert, Heart, ImagePlus, LogIn,
   MessageCircle, Moon, MoreHorizontal, Plus, Search, Send, Sun, Trash2, UserRound, X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import ProfileSettings from "./profile-settings";
 
 const MAX_FILE_SIZE = 10_000_000;
 const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
@@ -19,8 +20,9 @@ const FILE_TYPES = {
   "video/quicktime": "mov",
 };
 
-function Avatar({ name = "User", large = false }) {
-  return <span className={`avatar${large ? " avatar-large" : ""}`} aria-hidden="true">{name.trim().charAt(0).toUpperCase() || "U"}</span>;
+function Avatar({ name = "User", path = null, large = false }) {
+  const url = path && supabase ? supabase.storage.from("post-media").getPublicUrl(path).data.publicUrl : null;
+  return <span className={`avatar${large ? " avatar-large" : ""}`} aria-hidden="true">{url ? <img src={url} alt="" /> : name.trim().charAt(0).toUpperCase() || "U"}</span>;
 }
 
 function AuthDialog({ close, notify }) {
@@ -141,7 +143,7 @@ function Post({ post, user, notify, refresh, requestLogin, detail, focusComment 
   return (
     <article className={detail ? "post" : "post post-preview"}>
       {!detail && <a className="post-overlay" href={`/?post=${post.id}`} aria-label={`Open post by ${name}`} />}
-      <a href={`/?profil=${post.user_id}`} className="avatar-link" aria-label={`Profile: ${name}`}><Avatar name={name} /></a>
+      <a href={`/?profil=${post.user_id}`} className="avatar-link" aria-label={`Profile: ${name}`}><Avatar name={name} path={post.profiles?.avatar_path} /></a>
       <div className="post-body">
         <div className="post-header">
           <div><a className="post-author" href={`/?profil=${post.user_id}`}>{name}</a><time className="post-date" dateTime={post.created_at} title="Local time"> · {new Date(post.created_at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time></div>
@@ -192,8 +194,8 @@ function SearchResults({ term, type, user, notify, requestLogin }) {
     }
     const pattern = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const query = type === "users"
-      ? supabase.from("profiles").select("id, display_name, bio").regexIMatch("display_name", pattern).order("display_name").order("id")
-      : supabase.from("posts").select("id, user_id, content, media_path, media_type, created_at, profiles!posts_user_id_fkey(display_name), likes(user_id), comments(id, user_id, content, created_at, profiles!comments_user_id_fkey(display_name))").regexIMatch("content", pattern).order("created_at", { ascending: false }).order("id", { ascending: false });
+      ? supabase.from("profiles").select("id, display_name, bio, avatar_path").regexIMatch("display_name", pattern).order("display_name").order("id")
+      : supabase.from("posts").select("id, user_id, content, media_path, media_type, created_at, profiles!posts_user_id_fkey(display_name, avatar_path), likes(user_id), comments(id, user_id, content, created_at, profiles!comments_user_id_fkey(display_name))").regexIMatch("content", pattern).order("created_at", { ascending: false }).order("id", { ascending: false });
     const { data, error: queryError } = await query.range(page * 25, page * 25 + 25);
     if (requestId.current !== current) return;
     if (queryError) {
@@ -218,7 +220,7 @@ function SearchResults({ term, type, user, notify, requestLogin }) {
       {loading ? <div className="empty-state">Searching...</div>
         : error ? <div className="empty-state">Could not search: {error} <button className="outline-button" onClick={refresh}>Try again</button></div>
         : !results.length ? <div className="empty-state">No {type === "users" ? "users" : "posts"} found.</div>
-        : type === "users" ? results.map((item) => <a className="user-result" href={`/?profil=${item.id}`} key={item.id}><Avatar name={item.display_name} /><span><span className="user-result-name">{item.display_name}</span>{item.bio && <span className="user-result-bio">{item.bio}</span>}</span></a>)
+        : type === "users" ? results.map((item) => <a className="user-result" href={`/?profil=${item.id}`} key={item.id}><Avatar name={item.display_name} path={item.avatar_path} /><span><span className="user-result-name">{item.display_name}</span>{item.bio && <span className="user-result-bio">{item.bio}</span>}</span></a>)
         : results.map((post) => <Post key={post.id} post={post} user={user} notify={notify} refresh={refresh} requestLogin={requestLogin} />)}
     </div>
     {!loading && !error && (page > 0 || hasNext) && <div className="search-pagination">
@@ -231,12 +233,14 @@ function SearchResults({ term, type, user, notify, requestLogin }) {
 
 function navigationKey(tab) {
   if (tab.type === "explore") return "explore";
+  if (tab.type === "settings") return "settings";
   if (tab.type === "search") return `search:${tab.searchType}:${tab.term}`;
   return `${tab.type}:${tab.id}`;
 }
 
 function navigationHref(tab) {
   if (tab.type === "explore") return "/";
+  if (tab.type === "settings") return "/?settings=1";
   const params = new URLSearchParams();
   if (tab.type === "search") {
     params.set("search", tab.term);
@@ -278,7 +282,7 @@ function NavigationSidebar({ notify, current }) {
         for (const tab of parsed) {
           if (!tab || typeof tab !== "object") throw new Error("Invalid saved card");
           let entry;
-          if (tab.type === "explore") entry = { type: "explore" };
+          if (tab.type === "explore" || tab.type === "settings") entry = { type: tab.type };
           else if ((tab.type === "post" || tab.type === "profile") && typeof tab.id === "string" && tab.id) {
             entry = { type: tab.type, id: tab.id };
             if (typeof tab.name === "string") entry.name = tab.name;
@@ -456,7 +460,7 @@ function NavigationSidebar({ notify, current }) {
         const key = navigationKey(tab);
         const top = slots.get(key);
         const dragging = dragVisual === key;
-        const label = tab.type === "explore" ? "Explore" : tab.type === "post" ? `${tab.name || "User"}: Post` : tab.type === "profile" ? tab.name || "Profile" : `Search (${tab.searchType === "users" ? "Users" : "Posts"}): ${tab.term}`;
+        const label = tab.type === "explore" ? "Explore" : tab.type === "settings" ? "Profile settings" : tab.type === "post" ? `${tab.name || "User"}: Post` : tab.type === "profile" ? tab.name || "Profile" : `Search (${tab.searchType === "users" ? "Users" : "Posts"}): ${tab.term}`;
         const date = tab.type === "post" && tab.date && !Number.isNaN(Date.parse(tab.date))
           ? new Date(tab.date).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : null;
         return <div key={key} data-navigation-key={key} className={`navigation-card${key === currentKey ? " active" : ""}${tab.type === "post" ? " navigation-card-post" : ""}${dragging ? " dragging" : ""}`} style={{ top: dragging && drag.current?.top !== undefined ? `${drag.current.top}px` : `${top}px` }}>
@@ -508,6 +512,7 @@ export default function Community() {
   const [viewProfile, setViewProfile] = useState(null);
   const [profileId, setProfileId] = useState(null);
   const [postId, setPostId] = useState(null);
+  const [settings, setSettings] = useState(false);
   const [searchTerm, setSearchTerm] = useState(null);
   const [searchInput, setSearchInput] = useState("");
   const [searchType, setSearchType] = useState("posts");
@@ -522,7 +527,6 @@ export default function Community() {
   const [file, setFile] = useState(null);
   const [fileKey, setFileKey] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [theme, setTheme] = useState("light");
   const [following, setFollowing] = useState([]);
   const [followingOwner, setFollowingOwner] = useState(null);
@@ -557,7 +561,7 @@ export default function Community() {
   function startPost() {
     if (!user) {
       setDialog(true);
-    } else if (profileId || postId || searchTerm) {
+    } else if (profileId || postId || searchTerm || settings) {
       window.location.assign("/#composer");
     } else {
       document.getElementById("composer")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -572,7 +576,7 @@ export default function Community() {
       return;
     }
     let query = supabase.from("posts")
-      .select("id, user_id, content, media_path, media_type, created_at, profiles!posts_user_id_fkey(display_name), likes(user_id), comments(id, user_id, content, created_at, profiles!comments_user_id_fkey(display_name))")
+      .select("id, user_id, content, media_path, media_type, created_at, profiles!posts_user_id_fkey(display_name, avatar_path), likes(user_id), comments(id, user_id, content, created_at, profiles!comments_user_id_fkey(display_name))")
       .order("created_at", { ascending: false }).limit(50);
     const params = new URLSearchParams(window.location.search);
     const selectedPost = params.get("post");
@@ -592,9 +596,11 @@ export default function Community() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const selectedPost = params.get("post");
-    const selectedProfile = params.get("profil");
-    const selectedSearch = !selectedPost && !selectedProfile ? params.get("search")?.trim() : "";
+    const selectedSettings = params.get("settings") === "1";
+    const selectedPost = selectedSettings ? null : params.get("post");
+    const selectedProfile = selectedSettings ? null : params.get("profil");
+    const selectedSearch = !selectedSettings && !selectedPost && !selectedProfile ? params.get("search")?.trim() : "";
+    setSettings(selectedSettings);
     setPostId(selectedPost);
     setFocusComment(params.get("comment") === "1");
     setProfileId(selectedProfile);
@@ -608,13 +614,13 @@ export default function Community() {
       setUser(data.session?.user ?? null);
     });
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
-    if (!selectedSearch) refresh();
+    if (!selectedSearch && !selectedSettings) refresh();
     return () => subscription.subscription.unsubscribe();
   }, [refresh, notify]);
 
   useEffect(() => {
     if (!supabase || !user) { setProfile(null); return; }
-    supabase.from("profiles").select("id, display_name, bio").eq("id", user.id).maybeSingle().then(({ data, error }) => {
+    supabase.from("profiles").select("id, display_name, bio, avatar_path").eq("id", user.id).maybeSingle().then(({ data, error }) => {
       if (error) notify(`Could not load profile: ${error.message}`, "error");
       else if (!data) notify("Profile not found. Check the database configuration.", "error");
       setProfile(data);
@@ -623,7 +629,7 @@ export default function Community() {
 
   useEffect(() => {
     if (!supabase || !profileId) { setViewProfile(null); return; }
-    supabase.from("profiles").select("id, display_name, bio").eq("id", profileId).maybeSingle().then(({ data, error }) => {
+    supabase.from("profiles").select("id, display_name, bio, avatar_path").eq("id", profileId).maybeSingle().then(({ data, error }) => {
       if (error) notify(`Could not load profile: ${error.message}`, "error");
       setViewProfile(data);
     });
@@ -647,7 +653,7 @@ export default function Community() {
       let lastId = null;
       while (active) {
         let query = supabase.from("follows")
-          .select("following_id, profiles!follows_following_id_fkey(id, display_name)")
+          .select("following_id, profiles!follows_following_id_fkey(id, display_name, avatar_path)")
           .eq("follower_id", user.id)
           .order("following_id")
           .limit(100);
@@ -731,23 +737,11 @@ export default function Community() {
     setBusy(false);
   }
 
-  async function saveProfile(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const displayName = String(form.get("display_name")).trim();
-    const bio = String(form.get("bio")).trim();
-    if (!displayName) return notify("Your display name cannot be empty.", "error");
-    setBusy(true);
-    const { data, error } = await supabase.from("profiles").update({ display_name: displayName, bio }).eq("id", user.id).select().single();
-    if (error) notify(`Could not save profile: ${error.message}`, "error");
-    else { setProfile(data); setEditing(false); notify("Profile saved."); await refresh(); }
-    setBusy(false);
-  }
-
   async function signOut() {
+    if (!window.confirm("Are you sure you want to sign out?")) return;
     const { error } = await supabase.auth.signOut();
     if (error) notify(`Could not sign out: ${error.message}`, "error");
-    else { setEditing(false); notify("Signed out."); }
+    else window.location.assign("/");
   }
 
   return (
@@ -764,8 +758,7 @@ export default function Community() {
         <div className="top-actions">
           <button className="theme-button" onClick={toggleTheme} aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"} title={theme === "light" ? "Dark mode" : "Light mode"}>{theme === "light" ? <Moon size={19} /> : <Sun size={19} />}</button>
           {user ? <>
-            <button type="button" className="account-link" onClick={() => setEditing(true)} aria-label="Profile settings"><Avatar name={profile?.display_name} /><span>{profile?.display_name || "My profile"}</span><UserRound size={17} /></button>
-            <button className="header-button logout" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={18} /><span>Sign out</span></button>
+            <a href="/?settings=1" className="account-link" aria-label="Profile settings"><Avatar name={profile?.display_name} path={profile?.avatar_path} /><span>{profile?.display_name || "My profile"}</span><UserRound size={17} /></a>
           </> : <button className="header-button" onClick={() => setDialog(true)} aria-label="Sign in"><LogIn size={18} /><span>Sign in</span></button>}
           <button className="primary-button new-post" onClick={startPost}><Plus size={19} /><span>New post</span></button>
         </div>
@@ -773,17 +766,17 @@ export default function Community() {
       <div className="content-layout">
       <main className="main-column">
         {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss message"><X size={17} /></button></div>}
-        {searchTerm ? <SearchResults key={`${activeSearchType}:${searchTerm}`} term={searchTerm} type={activeSearchType} user={user} notify={notify} requestLogin={() => setDialog(true)} /> : <>
+        {settings ? (user ? <ProfileSettings key={user.id} user={user} profile={profile} onProfileChange={setProfile} Avatar={Avatar} notify={notify} signOut={signOut} /> : <div className="empty-state">Sign in to access your profile settings. <button className="text-button" onClick={() => setDialog(true)}>Sign in</button></div>) : searchTerm ? <SearchResults key={`${activeSearchType}:${searchTerm}`} term={searchTerm} type={activeSearchType} user={user} notify={notify} requestLogin={() => setDialog(true)} /> : <>
         {postId ? <div className="post-detail-heading"><a href="/" className="back-link"><ArrowLeft size={18} /> Back to feed</a><h1>Post</h1></div>
           : <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFILE" : "COMMUNITY"}</p><h1>{profileId ? "User profile" : "Explore"}</h1><p>{profileId ? "Posts and information about this user." : "Posts, conversations and ideas from the community."}</p></div></div>}
         {!postId && (profileId ? <section className="profile-card">
-          {viewProfile ? <><Avatar name={viewProfile.display_name} large /><div className="profile-info"><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "No bio yet."}</p><p className="follower-count">{followerCountError ? <>Could not load followers. <button className="text-button" onClick={() => setFollowVersion((current) => current + 1)}>Try again</button></> : followerCount === null ? "Loading followers..." : `${followerCount} ${followerCount === 1 ? "follower" : "followers"}`}</p></div>
-            {user?.id === profileId ? <button className="outline-button profile-action" onClick={() => setEditing(true)}>Edit profile</button> : <button className="primary-button profile-action" onClick={toggleFollow} disabled={followBusy || (!!user && (followingLoading || followingOwner !== user.id))} aria-pressed={user ? followingOwner === user.id && following.some((item) => item.id === profileId) : undefined}>{followBusy ? "Please wait..." : user && followingOwner === user.id && following.some((item) => item.id === profileId) ? "Unfollow" : "Follow"}</button>}
+          {viewProfile ? <><Avatar name={viewProfile.display_name} path={viewProfile.avatar_path} large /><div className="profile-info"><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "No bio yet."}</p><p className="follower-count">{followerCountError ? <>Could not load followers. <button className="text-button" onClick={() => setFollowVersion((current) => current + 1)}>Try again</button></> : followerCount === null ? "Loading followers..." : `${followerCount} ${followerCount === 1 ? "follower" : "followers"}`}</p></div>
+            {user?.id === profileId ? <a className="outline-button profile-action" href="/?settings=1">Edit profile</a> : <button className="primary-button profile-action" onClick={toggleFollow} disabled={followBusy || (!!user && (followingLoading || followingOwner !== user.id))} aria-pressed={user ? followingOwner === user.id && following.some((item) => item.id === profileId) : undefined}>{followBusy ? "Please wait..." : user && followingOwner === user.id && following.some((item) => item.id === profileId) ? "Unfollow" : "Follow"}</button>}
           </> : <p className="muted">Profile not found or still loading.</p>}
         </section> : <>
           <form id="composer" className="composer" onSubmit={publish}>
             <div className="composer-label">NEW POST <span>01</span></div>
-            <div className="composer-top"><Avatar name={profile?.display_name} /><textarea id="post-content" aria-label="Post content" placeholder={user ? "What's on your mind?" : "Sign in to share your thoughts..."} value={text} onChange={(event) => setText(event.target.value)} onFocus={() => { if (!user) setDialog(true); }} maxLength={500} /></div>
+            <div className="composer-top"><Avatar name={profile?.display_name} path={profile?.avatar_path} /><textarea id="post-content" aria-label="Post content" placeholder={user ? "What's on your mind?" : "Sign in to share your thoughts..."} value={text} onChange={(event) => setText(event.target.value)} onFocus={() => { if (!user) setDialog(true); }} maxLength={500} /></div>
             {file && <div className="file-selected">{file.name} <button type="button" onClick={() => { setFile(null); setFileKey((current) => current + 1); }} aria-label="Remove attachment"><X size={15} /></button></div>}
             <div className="composer-bottom"><label className="add-media"><ImagePlus size={19} /> <span>Photo / video</span><input key={fileKey} type="file" accept={Object.keys(FILE_TYPES).join(",")} onChange={(event) => { if (!user) { setDialog(true); event.target.value = ""; return; } setFile(event.target.files?.[0] || null); }} /></label><span className="composer-hint">up to 10 MB · {text.length}/500</span><button className="primary-button publish-button" disabled={busy}>{busy ? "Publishing..." : "Publish"} <ArrowUpRight size={17} /></button></div>
           </form>
@@ -798,27 +791,13 @@ export default function Community() {
         <h2 id="following-title">Following</h2>
         {followingLoading || (!followingError && followingOwner !== user.id) ? <p className="following-message">Loading...</p>
           : followingError ? <p className="following-message">Could not load following: {followingError} <button className="text-button" onClick={() => setFollowVersion((current) => current + 1)}>Try again</button></p>
-          : following.length ? <ul className="following-list">{following.map((item) => <li key={item.id}><a href={`/?profil=${item.id}`}><Avatar name={item.display_name} /><span>{item.display_name}</span></a></li>)}</ul>
+          : following.length ? <ul className="following-list">{following.map((item) => <li key={item.id}><a href={`/?profil=${item.id}`}><Avatar name={item.display_name} path={item.avatar_path} /><span>{item.display_name}</span></a></li>)}</ul>
           : <p className="following-message">People you follow will appear here.</p>}
       </aside>}
-      <NavigationSidebar notify={notify} current={postId ? { type: "post", id: postId, name: posts.find((post) => post.id === postId)?.profiles?.display_name, date: posts.find((post) => post.id === postId)?.created_at } : profileId ? { type: "profile", id: profileId, name: viewProfile?.id === profileId ? viewProfile.display_name : undefined } : searchTerm ? { type: "search", term: searchTerm, searchType: activeSearchType } : { type: "explore" }} />
+      <NavigationSidebar notify={notify} current={settings ? { type: "settings" } : postId ? { type: "post", id: postId, name: posts.find((post) => post.id === postId)?.profiles?.display_name, date: posts.find((post) => post.id === postId)?.created_at } : profileId ? { type: "profile", id: profileId, name: viewProfile?.id === profileId ? viewProfile.display_name : undefined } : searchTerm ? { type: "search", term: searchTerm, searchType: activeSearchType } : { type: "explore" }} />
       </div>
 
       {dialog && supabase && <AuthDialog close={() => setDialog(false)} notify={notify} />}
-      {editing && user && <div className="modal-backdrop" onClick={() => setEditing(false)}>
-        <section className="modal" role="dialog" aria-modal="true" aria-labelledby="profile-settings-title" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }}>
-          <button className="icon-button modal-close" type="button" onClick={() => setEditing(false)} aria-label="Close"><X size={20} /></button>
-          <p className="overline">YOUR ACCOUNT</p>
-          <h2 id="profile-settings-title">Profile settings</h2>
-          <p className="muted">Change the name and bio visible to other users.</p>
-          {profile ? <form className="profile-form" onSubmit={saveProfile}>
-            <label>Display name<input name="display_name" maxLength={50} defaultValue={profile.display_name} required autoFocus /></label>
-            <label>Bio<textarea name="bio" maxLength={160} defaultValue={profile.bio} /></label>
-            <button className="primary-button" disabled={busy}>{busy ? "Saving..." : "Save profile"}</button>
-          </form> : <p className="muted">Loading profile. If it does not appear, refresh the page and try again.</p>}
-          <a className="profile-public-link" href={`/?profil=${user.id}`}>View public profile <ArrowUpRight size={16} /></a>
-        </section>
-      </div>}
     </div>
   );
 }
