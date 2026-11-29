@@ -247,13 +247,19 @@ function navigationHref(tab) {
   return `/?${params}`;
 }
 
+function navigationCardHeight(tab) {
+  return tab.type === "post" ? 64 : 48;
+}
+
 function NavigationSidebar({ notify, current }) {
   const [tabs, setTabs] = useState([{ type: "explore" }]);
   const tabsRef = useRef(tabs);
   const [ready, setReady] = useState(false);
   const [position, setPosition] = useState(0);
   const track = useRef(null);
+  const stack = useRef(null);
   const drag = useRef(null);
+  const [dragVisual, setDragVisual] = useState(null);
   const suppressClick = useRef(false);
   const closing = useRef(null);
   const currentKey = navigationKey(current);
@@ -344,14 +350,32 @@ function NavigationSidebar({ notify, current }) {
     }
   }
 
-  function reorderCard(y) {
+  function reorderCard(top) {
+    const original = drag.current.originalTabs;
+    const startIndex = original.findIndex((tab) => navigationKey(tab) === drag.current.key);
+    const center = top + drag.current.height / 2;
+    let targetIndex = startIndex;
+    let slot = 0;
+    original.forEach((tab, index) => {
+      const cardHeight = navigationCardHeight(tab);
+      if (index < startIndex && center < slot + cardHeight) targetIndex = Math.min(targetIndex, index);
+      if (index > startIndex && center > slot) targetIndex = index;
+      slot += cardHeight + 4;
+    });
     const others = tabsRef.current.filter((tab) => navigationKey(tab) !== drag.current.key);
-    const cards = [...track.current.querySelectorAll("[data-navigation-key]")].filter((item) => item.dataset.navigationKey !== drag.current.key);
-    let index = cards.findIndex((card) => y < card.getBoundingClientRect().top + card.getBoundingClientRect().height / 2);
-    if (index === -1) index = others.length;
     const moving = tabsRef.current.find((tab) => navigationKey(tab) === drag.current.key);
-    others.splice(index, 0, moving);
+    others.splice(targetIndex, 0, moving);
     if (others.some((tab, i) => navigationKey(tab) !== navigationKey(tabsRef.current[i]))) updateTabs(others, false);
+  }
+
+  function updateDraggedCard(y) {
+    if (!drag.current || !stack.current) return;
+    const bounds = stack.current.getBoundingClientRect();
+    const top = Math.max(0, Math.min(bounds.height - drag.current.height, y - drag.current.offset - bounds.top));
+    drag.current.top = top;
+    drag.current.card.style.top = `${top}px`;
+    setDragVisual(drag.current.key);
+    reorderCard(top);
   }
 
   function moveCard(event) {
@@ -363,23 +387,36 @@ function NavigationSidebar({ notify, current }) {
       const available = Math.max(0, bounds.height - 48);
       const next = available ? Math.max(0, Math.min(1, (event.clientY - bounds.top - drag.current.offset) / available)) : 0;
       drag.current.position = next;
+      setDragVisual(drag.current.key);
       setPosition(next);
       return;
     }
     drag.current.y = event.clientY;
     drag.current.direction = event.clientY < bounds.top + 32 ? -1 : event.clientY > bounds.bottom - 32 ? 1 : 0;
-    reorderCard(event.clientY);
+    updateDraggedCard(event.clientY);
     if (drag.current.direction && !drag.current.frame) {
       const scroll = () => {
         if (!drag.current || !track.current) return;
         if (!drag.current.direction) { drag.current.frame = null; return; }
         const previous = track.current.scrollTop;
         track.current.scrollTop += drag.current.direction * 12;
-        if (previous !== track.current.scrollTop) reorderCard(drag.current.y);
+        if (previous !== track.current.scrollTop) updateDraggedCard(drag.current.y);
         drag.current.frame = requestAnimationFrame(scroll);
       };
       drag.current.frame = requestAnimationFrame(scroll);
     }
+  }
+
+  function cancelDrag() {
+    if (!drag.current) return;
+    if (drag.current.frame) cancelAnimationFrame(drag.current.frame);
+    setPosition(drag.current.original);
+    const currentTabs = tabsRef.current;
+    const originalKeys = new Set(drag.current.originalTabs.map(navigationKey));
+    const restored = drag.current.originalTabs.map((tab) => currentTabs.find((item) => navigationKey(item) === navigationKey(tab)) || tab);
+    updateTabs([...restored, ...currentTabs.filter((tab) => !originalKeys.has(navigationKey(tab)))], false);
+    setDragVisual(null);
+    drag.current = null;
   }
 
   function closeTab(tab) {
@@ -400,22 +437,34 @@ function NavigationSidebar({ notify, current }) {
     }
   }
 
-  const height = tabs.reduce((total, tab) => total + (tab.type === "post" ? 64 : 48), 0) + Math.max(0, tabs.length - 1) * 4;
+  const height = tabs.reduce((total, tab) => total + navigationCardHeight(tab), 0) + Math.max(0, tabs.length - 1) * 4;
+  let slotTop = 0;
+  const slots = new Map(tabs.map((tab) => {
+    const top = slotTop;
+    slotTop += navigationCardHeight(tab) + 4;
+    return [navigationKey(tab), top];
+  }));
+  const originalKeys = dragVisual && drag.current ? drag.current.originalTabs.map(navigationKey) : null;
+  const visibleTabs = originalKeys
+    ? [...originalKeys.map((key) => tabs.find((tab) => navigationKey(tab) === key)).filter(Boolean), ...tabs.filter((tab) => !originalKeys.includes(navigationKey(tab)))]
+    : tabs;
   return <aside className="navigation-sidebar" aria-label="Navigation cards">
     <div className="navigation-track" ref={track}>
       <div className="navigation-space" style={{ height: `max(100%, ${height}px)` }}>
-      <div className="navigation-stack" style={{ top: `max(0px, calc(${position * 100}% - ${position * height}px))` }}>
-      {tabs.map((tab) => {
+      <div className="navigation-stack" ref={stack} style={{ top: `max(0px, calc(${position * 100}% - ${position * height}px))`, height: `${height}px` }}>
+      {visibleTabs.map((tab) => {
         const key = navigationKey(tab);
+        const top = slots.get(key);
+        const dragging = dragVisual === key;
         const label = tab.type === "explore" ? "Explore" : tab.type === "post" ? `${tab.name || "User"}: Post` : tab.type === "profile" ? tab.name || "Profile" : `Search (${tab.searchType === "users" ? "Users" : "Posts"}): ${tab.term}`;
         const date = tab.type === "post" && tab.date && !Number.isNaN(Date.parse(tab.date))
           ? new Date(tab.date).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : null;
-        return <div key={key} data-navigation-key={key} className={`navigation-card${key === currentKey ? " active" : ""}${tab.type === "post" ? " navigation-card-post" : ""}`}>
+        return <div key={key} data-navigation-key={key} className={`navigation-card${key === currentKey ? " active" : ""}${tab.type === "post" ? " navigation-card-post" : ""}${dragging ? " dragging" : ""}`} style={{ top: dragging && drag.current?.top !== undefined ? `${drag.current.top}px` : `${top}px` }}>
         <a href={navigationHref(tab)} draggable={false} className="navigation-card-link" aria-current={key === currentKey ? "page" : undefined} title="Drag or use arrow keys to move" onPointerDown={(event) => {
           if (event.button !== 0) return;
           suppressClick.current = false;
           const card = event.currentTarget.getBoundingClientRect();
-          drag.current = { key, offset: event.clientY - card.top, startX: event.clientX, startY: event.clientY, position, original: position, originalTabs: tabsRef.current, moved: false };
+          drag.current = { key, card: event.currentTarget.parentElement, offset: event.clientY - card.top, height: card.height, startX: event.clientX, startY: event.clientY, position, original: position, originalTabs: tabsRef.current, moved: false };
           event.currentTarget.setPointerCapture(event.pointerId);
         }} onPointerMove={moveCard} onPointerUp={() => {
           if (drag.current?.moved) {
@@ -424,15 +473,9 @@ function NavigationSidebar({ notify, current }) {
             else updateTabs(tabsRef.current);
           }
           if (drag.current?.frame) cancelAnimationFrame(drag.current.frame);
+          setDragVisual(null);
           drag.current = null;
-        }} onPointerCancel={() => {
-          if (drag.current) {
-            if (drag.current.frame) cancelAnimationFrame(drag.current.frame);
-            setPosition(drag.current.original);
-            updateTabs(drag.current.originalTabs, false);
-          }
-          drag.current = null;
-        }} onClick={(event) => {
+        }} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag} onClick={(event) => {
           if (suppressClick.current && event.detail !== 0) event.preventDefault();
           suppressClick.current = false;
         }} onKeyDown={(event) => {
