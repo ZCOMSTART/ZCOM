@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import ProfileSettings from "./profile-settings";
+import FloatingWindow from "./floating-window";
 
 const MAX_FILE_SIZE = 10_000_000;
 const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
@@ -244,6 +245,10 @@ function navigationKey(tab) {
   return `${tab.type}:${tab.id}`;
 }
 
+function navigationSlotKey(tab) {
+  return tab.window ? `window:${tab.window.id}` : navigationKey(tab);
+}
+
 function navigationHref(tab) {
   if (tab.type === "explore") return "/";
   if (tab.type === "settings") return "/?settings=1";
@@ -261,19 +266,33 @@ function navigationCardHeight(tab) {
   return tab.type === "post" ? 64 : 48;
 }
 
+function navigationLabel(tab) {
+  return tab.type === "explore" ? "Explore" : tab.type === "settings" ? "Profile settings" : tab.type === "post" ? `${tab.name || "User"}: Post` : tab.type === "profile" ? tab.name || "Profile" : `Search (${tab.searchType === "users" ? "Users" : "Posts"}): ${tab.term}`;
+}
+
 function NavigationSidebar({ notify, current }) {
   const router = useRouter();
   const [tabs, setTabs] = useState([{ type: "explore" }]);
   const tabsRef = useRef(tabs);
   const [ready, setReady] = useState(false);
   const [position, setPosition] = useState(0);
+  const [desktop, setDesktop] = useState(false);
   const track = useRef(null);
   const stack = useRef(null);
   const drag = useRef(null);
   const [dragVisual, setDragVisual] = useState(null);
+  const [dragGhost, setDragGhost] = useState(null);
   const suppressClick = useRef(false);
   const closing = useRef(null);
   const currentKey = navigationKey(current);
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 801px)");
+    function update() { setDesktop(media.matches); }
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => () => {
     if (drag.current?.frame) cancelAnimationFrame(drag.current.frame);
@@ -297,11 +316,17 @@ function NavigationSidebar({ notify, current }) {
           } else if (tab.type === "search" && typeof tab.term === "string" && tab.term && (tab.searchType === "posts" || tab.searchType === "users")) {
             entry = { type: "search", term: tab.term, searchType: tab.searchType };
           } else throw new Error("Invalid saved card");
+          if (tab.window && tab.type !== "explore") {
+            const win = tab.window;
+            if (typeof win.id !== "string" || !win.id || !Number.isFinite(win.x) || !Number.isFinite(win.y) ||
+                !Number.isFinite(win.z) || typeof win.minimized !== "boolean") throw new Error("Invalid saved window");
+            entry.window = { id: win.id, x: win.x, y: win.y, z: win.z, minimized: win.minimized };
+          }
           if (entry.type === "explore") {
             const index = restored.findIndex((item) => item.type === "explore");
             restored.splice(index, 1);
           }
-          if (!restored.some((item) => navigationKey(item) === navigationKey(entry))) restored.push(entry);
+          if (!restored.some((item) => navigationSlotKey(item) === navigationSlotKey(entry))) restored.push(entry);
         }
         tabsRef.current = restored;
         setTabs(restored);
@@ -331,13 +356,64 @@ function NavigationSidebar({ notify, current }) {
   useEffect(() => {
     if (closing.current && closing.current !== currentKey) closing.current = null;
     if (!ready || closing.current === currentKey) return;
-    const existing = tabsRef.current.find((tab) => navigationKey(tab) === currentKey);
+    const existing = tabsRef.current.find((tab) => navigationKey(tab) === currentKey && desktop && tab.window)
+      || tabsRef.current.find((tab) => navigationKey(tab) === currentKey);
+    if (desktop && current.type !== "explore" && existing?.window) {
+      focusWindow(existing.window.id, true);
+      router.replace("/");
+      return;
+    }
     if (!existing) {
       updateTabs([...tabsRef.current, current]);
     } else if ((current.name && current.name !== existing.name) || (current.date && current.date !== existing.date)) {
       updateTabs(tabsRef.current.map((tab) => navigationKey(tab) === currentKey ? { ...tab, ...current } : tab));
     }
-  }, [ready, currentKey, current.name, current.date]);
+  }, [ready, desktop, currentKey, current.name, current.date]);
+
+  function updateWindow(id, changes) {
+    updateTabs(tabsRef.current.map((tab) => tab.window?.id === id ? { ...tab, window: { ...tab.window, ...changes } } : tab));
+  }
+
+  function focusWindow(id, restore = false) {
+    const highest = Math.max(5, ...tabsRef.current.filter((tab) => tab.window).map((tab) => tab.window.z));
+    const selected = tabsRef.current.find((tab) => tab.window?.id === id);
+    if (selected && (selected.window.z !== highest || (restore && selected.window.minimized))) {
+      updateWindow(id, { z: highest + 1, minimized: restore ? false : selected.window.minimized });
+    }
+  }
+
+  function dockWindow(id) {
+    const selected = tabsRef.current.find((tab) => tab.window?.id === id);
+    if (!selected) return;
+    const { window: _window, ...docked } = selected;
+    const key = navigationKey(docked);
+    updateTabs(tabsRef.current.filter((tab) => tab === selected || tab.window || navigationKey(tab) !== key)
+      .map((tab) => tab === selected ? docked : tab));
+  }
+
+  function closeWindow(id) {
+    updateTabs(tabsRef.current.filter((tab) => tab.window?.id !== id));
+  }
+
+  function navigateWindow(id, tab) {
+    if (!tab || typeof tab !== "object") return;
+    let next;
+    if (tab.type === "explore") { closeWindow(id); return; }
+    if (tab.type === "settings") next = { type: "settings" };
+    else if ((tab.type === "post" || tab.type === "profile") && typeof tab.id === "string" && tab.id) {
+      next = { type: tab.type, id: tab.id };
+      if (typeof tab.name === "string") next.name = tab.name;
+      if (tab.type === "post" && typeof tab.date === "string") next.date = tab.date;
+    } else if (tab.type === "search" && typeof tab.term === "string" && tab.term && (tab.searchType === "users" || tab.searchType === "posts")) {
+      next = { type: "search", term: tab.term, searchType: tab.searchType };
+    } else return;
+    const selected = tabsRef.current.find((item) => item.window?.id === id);
+    if (!selected) return;
+    if (navigationKey(selected) === navigationKey(next) && !next.name && selected.name) next.name = selected.name;
+    if (navigationKey(selected) === navigationKey(next) && !next.date && selected.date) next.date = selected.date;
+    if (navigationKey(selected) === navigationKey(next) && selected.name === next.name && selected.date === next.date) return;
+    updateTabs(tabsRef.current.map((item) => item.window?.id === id ? { ...next, window: item.window } : item));
+  }
 
   function ensureCardVisible(key) {
     if (!track.current) return;
@@ -350,8 +426,9 @@ function NavigationSidebar({ notify, current }) {
   }
 
   useEffect(() => {
-    if (ready) ensureCardVisible(currentKey);
-  }, [ready, currentKey, tabs.length]);
+    const currentTab = tabsRef.current.find((tab) => navigationKey(tab) === currentKey && (!desktop || !tab.window));
+    if (ready && currentTab) ensureCardVisible(navigationSlotKey(currentTab));
+  }, [ready, desktop, currentKey, tabs.length]);
 
   function savePosition(value) {
     setPosition(value);
@@ -363,8 +440,8 @@ function NavigationSidebar({ notify, current }) {
   }
 
   function reorderCard(top) {
-    const original = drag.current.originalTabs;
-    const startIndex = original.findIndex((tab) => navigationKey(tab) === drag.current.key);
+    const original = desktop ? drag.current.originalTabs.filter((tab) => !tab.window) : drag.current.originalTabs;
+    const startIndex = original.findIndex((tab) => navigationSlotKey(tab) === drag.current.key);
     const center = top + drag.current.height / 2;
     let targetIndex = startIndex;
     let slot = 0;
@@ -374,10 +451,14 @@ function NavigationSidebar({ notify, current }) {
       if (index > startIndex && center > slot) targetIndex = index;
       slot += cardHeight + 4;
     });
-    const others = tabsRef.current.filter((tab) => navigationKey(tab) !== drag.current.key);
-    const moving = tabsRef.current.find((tab) => navigationKey(tab) === drag.current.key);
+    const visible = desktop ? tabsRef.current.filter((tab) => !tab.window) : tabsRef.current;
+    const others = visible.filter((tab) => navigationSlotKey(tab) !== drag.current.key);
+    const moving = visible.find((tab) => navigationSlotKey(tab) === drag.current.key);
     others.splice(targetIndex, 0, moving);
-    if (others.some((tab, i) => navigationKey(tab) !== navigationKey(tabsRef.current[i]))) updateTabs(others, false);
+    if (others.some((tab, i) => navigationSlotKey(tab) !== navigationSlotKey(visible[i]))) {
+      let index = 0;
+      updateTabs(tabsRef.current.map((tab) => desktop && tab.window ? tab : others[index++]), false);
+    }
   }
 
   function updateDraggedCard(y) {
@@ -395,7 +476,20 @@ function NavigationSidebar({ notify, current }) {
     if (!drag.current.moved && Math.hypot(event.clientX - drag.current.startX, event.clientY - drag.current.startY) < 5) return;
     drag.current.moved = true;
     const bounds = track.current.getBoundingClientRect();
-    if (tabsRef.current.length === 1) {
+    if (desktop && drag.current.type === "post") {
+      drag.current.left = event.clientX - drag.current.offsetX;
+      drag.current.detach = drag.current.left + drag.current.width / 2 < bounds.left;
+      if (drag.current.detach) {
+        if (drag.current.frame) cancelAnimationFrame(drag.current.frame);
+        drag.current.frame = null;
+        drag.current.ghostY = event.clientY - drag.current.offset;
+        setDragGhost({ x: drag.current.left, y: drag.current.ghostY, width: drag.current.width, height: drag.current.height, label: drag.current.label });
+        setDragVisual(drag.current.key);
+        return;
+      }
+      setDragGhost(null);
+    }
+    if ((desktop ? tabsRef.current.filter((tab) => !tab.window) : tabsRef.current).length === 1) {
       const available = Math.max(0, bounds.height - 48);
       const next = available ? Math.max(0, Math.min(1, (event.clientY - bounds.top - drag.current.offset) / available)) : 0;
       drag.current.position = next;
@@ -424,21 +518,23 @@ function NavigationSidebar({ notify, current }) {
     if (drag.current.frame) cancelAnimationFrame(drag.current.frame);
     setPosition(drag.current.original);
     const currentTabs = tabsRef.current;
-    const originalKeys = new Set(drag.current.originalTabs.map(navigationKey));
-    const restored = drag.current.originalTabs.map((tab) => currentTabs.find((item) => navigationKey(item) === navigationKey(tab)) || tab);
-    updateTabs([...restored, ...currentTabs.filter((tab) => !originalKeys.has(navigationKey(tab)))], false);
+    const originalKeys = new Set(drag.current.originalTabs.map(navigationSlotKey));
+    const restored = drag.current.originalTabs.map((tab) => currentTabs.find((item) => navigationSlotKey(item) === navigationSlotKey(tab))).filter(Boolean);
+    updateTabs([...restored, ...currentTabs.filter((tab) => !originalKeys.has(navigationSlotKey(tab)))], false);
     setDragVisual(null);
+    setDragGhost(null);
     drag.current = null;
   }
 
   function closeTab(tab) {
-    const key = navigationKey(tab);
-    const index = tabsRef.current.findIndex((item) => navigationKey(item) === key);
+    const key = navigationSlotKey(tab);
+    const resourceKey = navigationKey(tab);
+    const index = tabsRef.current.findIndex((item) => navigationSlotKey(item) === key);
     const previous = tabsRef.current;
-    const remaining = tabsRef.current.filter((item) => navigationKey(item) !== key);
-    if (key === currentKey) closing.current = key;
+    const remaining = tabsRef.current.filter((item) => navigationSlotKey(item) !== key);
+    if (resourceKey === currentKey) closing.current = resourceKey;
     const saved = updateTabs(remaining);
-    if (key === currentKey) {
+    if (resourceKey === currentKey) {
       if (!saved) {
         closing.current = null;
         updateTabs(previous, false);
@@ -449,43 +545,57 @@ function NavigationSidebar({ notify, current }) {
     }
   }
 
-  const height = tabs.reduce((total, tab) => total + navigationCardHeight(tab), 0) + Math.max(0, tabs.length - 1) * 4;
+  const cards = desktop ? tabs.filter((tab) => !tab.window) : tabs;
+  const height = cards.reduce((total, tab) => total + navigationCardHeight(tab), 0) + Math.max(0, cards.length - 1) * 4;
   let slotTop = 0;
-  const slots = new Map(tabs.map((tab) => {
+  const slots = new Map(cards.map((tab) => {
     const top = slotTop;
     slotTop += navigationCardHeight(tab) + 4;
-    return [navigationKey(tab), top];
+    return [navigationSlotKey(tab), top];
   }));
-  const originalKeys = dragVisual && drag.current ? drag.current.originalTabs.map(navigationKey) : null;
+  const originalKeys = dragVisual && drag.current ? (desktop ? drag.current.originalTabs.filter((tab) => !tab.window) : drag.current.originalTabs).map(navigationSlotKey) : null;
   const visibleTabs = originalKeys
-    ? [...originalKeys.map((key) => tabs.find((tab) => navigationKey(tab) === key)).filter(Boolean), ...tabs.filter((tab) => !originalKeys.includes(navigationKey(tab)))]
-    : tabs;
-  return <aside className="navigation-sidebar" aria-label="Navigation cards">
+    ? [...originalKeys.map((key) => cards.find((tab) => navigationSlotKey(tab) === key)).filter(Boolean), ...cards.filter((tab) => !originalKeys.includes(navigationSlotKey(tab)))]
+    : cards;
+  return <>
+  <aside className="navigation-sidebar" aria-label="Navigation cards">
     <div className="navigation-track" ref={track}>
       <div className="navigation-space" style={{ height: `max(100%, ${height}px)` }}>
       <div className="navigation-stack" ref={stack} style={{ top: `max(0px, calc(${position * 100}% - ${position * height}px))`, height: `${height}px` }}>
       {visibleTabs.map((tab) => {
-        const key = navigationKey(tab);
+        const key = navigationSlotKey(tab);
         const top = slots.get(key);
         const dragging = dragVisual === key;
-        const label = tab.type === "explore" ? "Explore" : tab.type === "settings" ? "Profile settings" : tab.type === "post" ? `${tab.name || "User"}: Post` : tab.type === "profile" ? tab.name || "Profile" : `Search (${tab.searchType === "users" ? "Users" : "Posts"}): ${tab.term}`;
+        const label = navigationLabel(tab);
         const date = tab.type === "post" && tab.date && !Number.isNaN(Date.parse(tab.date))
           ? new Date(tab.date).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : null;
-        return <div key={key} data-navigation-key={key} className={`navigation-card${key === currentKey ? " active" : ""}${tab.type === "post" ? " navigation-card-post" : ""}${dragging ? " dragging" : ""}`} style={{ top: dragging && drag.current?.top !== undefined ? `${drag.current.top}px` : `${top}px` }}>
-        <Link href={navigationHref(tab)} draggable={false} className="navigation-card-link" aria-current={key === currentKey ? "page" : undefined} title="Drag or use arrow keys to move" onPointerDown={(event) => {
+        return <div key={key} data-navigation-key={key} className={`navigation-card${navigationKey(tab) === currentKey ? " active" : ""}${tab.type === "post" ? " navigation-card-post" : ""}${dragging ? " dragging" : ""}`} style={{ top: dragging && drag.current?.top !== undefined ? `${drag.current.top}px` : `${top}px` }}>
+        <Link href={navigationHref(tab)} draggable={false} className="navigation-card-link" aria-current={navigationKey(tab) === currentKey ? "page" : undefined} title="Drag or use arrow keys to move" onPointerDown={(event) => {
           if (event.button !== 0) return;
           suppressClick.current = false;
           const card = event.currentTarget.getBoundingClientRect();
-          drag.current = { key, card: event.currentTarget.parentElement, offset: event.clientY - card.top, height: card.height, startX: event.clientX, startY: event.clientY, position, original: position, originalTabs: tabsRef.current, moved: false };
+          drag.current = { key, type: tab.type, label, card: event.currentTarget.parentElement, offset: event.clientY - card.top, offsetX: event.clientX - card.left, width: card.width, height: card.height, startX: event.clientX, startY: event.clientY, position, original: position, originalTabs: tabsRef.current, moved: false };
           event.currentTarget.setPointerCapture(event.pointerId);
-        }} onPointerMove={moveCard} onPointerUp={() => {
+        }} onPointerMove={moveCard} onPointerUp={(event) => {
           if (drag.current?.moved) {
             suppressClick.current = true;
-            if (tabsRef.current.length === 1) savePosition(drag.current.position);
+            if (drag.current.detach && event.clientY >= document.querySelector(".topbar").getBoundingClientRect().bottom && event.clientY < window.innerHeight && event.clientX >= 0) {
+              const highest = Math.max(5, ...tabsRef.current.filter((item) => item.window).map((item) => item.window.z));
+              const original = drag.current.originalTabs;
+              const selected = tabsRef.current.find((item) => navigationSlotKey(item) === key);
+              const originalKeys = new Set(original.map(navigationSlotKey));
+              const next = original.map((item) => navigationSlotKey(item) === key && selected ? { ...selected, window: {
+                id: crypto.randomUUID(), x: Math.max(0, event.clientX - 160), y: event.clientY - 20, z: highest + 1, minimized: false,
+              } } : tabsRef.current.find((latest) => navigationSlotKey(latest) === navigationSlotKey(item))).filter(Boolean);
+              next.push(...tabsRef.current.filter((item) => !originalKeys.has(navigationSlotKey(item))));
+              updateTabs(next);
+              if (currentKey !== "explore") router.push("/");
+            } else if (cards.length === 1) savePosition(drag.current.position);
             else updateTabs(tabsRef.current);
           }
           if (drag.current?.frame) cancelAnimationFrame(drag.current.frame);
           setDragVisual(null);
+          setDragGhost(null);
           drag.current = null;
         }} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag} onClick={(event) => {
           if (suppressClick.current && event.detail !== 0) event.preventDefault();
@@ -493,15 +603,16 @@ function NavigationSidebar({ notify, current }) {
         }} onKeyDown={(event) => {
           if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
           event.preventDefault();
-          if (tabsRef.current.length === 1) {
+          if (cards.length === 1) {
             const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : Math.max(0, Math.min(1, position + (event.key === "ArrowUp" ? -0.05 : 0.05)));
             savePosition(next);
           } else {
-            const index = tabsRef.current.findIndex((item) => navigationKey(item) === key);
-            const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? tabsRef.current.length - 1 : Math.max(0, Math.min(tabsRef.current.length - 1, index + (event.key === "ArrowUp" ? -1 : 1)));
-            const next = [...tabsRef.current];
+            const index = cards.findIndex((item) => navigationSlotKey(item) === key);
+            const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? cards.length - 1 : Math.max(0, Math.min(cards.length - 1, index + (event.key === "ArrowUp" ? -1 : 1)));
+            const next = [...cards];
             next.splice(nextIndex, 0, next.splice(index, 1)[0]);
-            updateTabs(next);
+            let visibleIndex = 0;
+            updateTabs(tabsRef.current.map((item) => desktop && item.window ? item : next[visibleIndex++]));
             requestAnimationFrame(() => ensureCardVisible(key));
           }
         }}><span className="navigation-card-label">{label}</span>{date && <time dateTime={tab.date}>{date}</time>}</Link>
@@ -511,7 +622,19 @@ function NavigationSidebar({ notify, current }) {
       </div>
       </div>
     </div>
-  </aside>;
+  </aside>
+  {dragGhost && <div className="navigation-drag-ghost" aria-hidden="true" style={{ left: dragGhost.x, top: dragGhost.y, width: dragGhost.width, height: dragGhost.height }}>{dragGhost.label}</div>}
+  {desktop && tabs.filter((tab) => tab.window).map((tab) => <FloatingWindow key={tab.window.id} tab={tab} href={navigationHref(tab)} label={navigationLabel(tab)} active={currentKey === "explore"}
+    onFocus={() => focusWindow(tab.window.id)}
+    onMove={(point) => {
+      const sidebar = document.querySelector(".navigation-sidebar")?.getBoundingClientRect();
+      const topbar = document.querySelector(".topbar")?.getBoundingClientRect();
+      updateWindow(tab.window.id, { x: Math.max(0, Math.min(point.x, (sidebar?.left ?? window.innerWidth) - 100)), y: Math.max(topbar?.bottom ?? 0, Math.min(point.y, window.innerHeight - 48)) });
+    }}
+    onDock={() => dockWindow(tab.window.id)} onClose={() => closeWindow(tab.window.id)}
+    onMinimize={() => updateWindow(tab.window.id, { minimized: !tab.window.minimized })}
+    onNavigate={(next) => navigateWindow(tab.window.id, next)} />)}
+  </>;
 }
 
 export default function Community() {
@@ -525,6 +648,7 @@ export default function Community() {
   const focusComment = params.get("comment") === "1";
   const feedKey = postId ? `post:${postId}` : profileId ? `profile:${profileId}` : "explore";
   const [user, setUser] = useState(null);
+  const [embedded, setEmbedded] = useState(false);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [profile, setProfile] = useState(null);
   const myProfile = user && profile?.id === user.id ? profile : null;
@@ -555,6 +679,8 @@ export default function Community() {
 
   const notify = useCallback((message, type = "success") => setNotice({ message, type }), []);
 
+  useEffect(() => { setEmbedded(window.self !== window.top); }, []);
+
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("zcom-theme");
@@ -563,6 +689,15 @@ export default function Community() {
       notify("Could not read your saved theme.", "error");
     }
   }, [notify]);
+
+  useEffect(() => {
+    if (!embedded) return;
+    function syncTheme(event) {
+      if (event.key === "zcom-theme" && (event.newValue === "light" || event.newValue === "dark")) setTheme(event.newValue);
+    }
+    window.addEventListener("storage", syncTheme);
+    return () => window.removeEventListener("storage", syncTheme);
+  }, [embedded]);
 
   function toggleTheme() {
     const next = theme === "light" ? "dark" : "light";
@@ -780,9 +915,26 @@ export default function Community() {
     else router.push("/");
   }
 
+  const currentNavigation = settings ? { type: "settings" } : postId
+    ? { type: "post", id: postId, name: loadedFeedKey === feedKey ? posts.find((post) => post.id === postId)?.profiles?.display_name : undefined, date: loadedFeedKey === feedKey ? posts.find((post) => post.id === postId)?.created_at : undefined }
+    : profileId ? { type: "profile", id: profileId, name: viewProfile?.id === profileId ? viewProfile.display_name : undefined }
+    : searchTerm ? { type: "search", term: searchTerm, searchType: activeSearchType } : { type: "explore" };
+
+  useEffect(() => {
+    if (embedded) window.parent.postMessage({ type: "zcom-window-location", tab: currentNavigation }, window.location.origin);
+  }, [embedded, currentNavigation.type, currentNavigation.id, currentNavigation.name, currentNavigation.date, currentNavigation.term, currentNavigation.searchType]);
+
+  useEffect(() => {
+    if (!embedded) return;
+    function focus() { window.parent.postMessage({ type: "zcom-window-focus" }, window.location.origin); }
+    window.addEventListener("pointerdown", focus, true);
+    window.addEventListener("focus", focus);
+    return () => { window.removeEventListener("pointerdown", focus, true); window.removeEventListener("focus", focus); };
+  }, [embedded]);
+
   return (
-    <div className="app-shell" data-theme={theme}>
-      <header className="topbar">
+    <div className={`app-shell${embedded ? " embedded" : ""}`} data-theme={theme}>
+      {!embedded && <header className="topbar">
         <form className="search-form" action="/" method="get" role="search" onSubmit={(event) => {
           event.preventDefault();
           if (!searchInput.trim()) { notify("Enter a search term.", "error"); return; }
@@ -801,12 +953,12 @@ export default function Community() {
           </> : <button className="header-button" onClick={() => setDialog(true)} aria-label="Sign in"><LogIn size={18} /><span>Sign in</span></button>}
           <button className="primary-button new-post" onClick={startPost}><Plus size={19} /><span>New post</span></button>
         </div>
-      </header>
+      </header>}
       <div className="content-layout">
       <main className="main-column">
         {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss message"><X size={17} /></button></div>}
         {settings ? (sessionLoading ? <Loading /> : user ? <ProfileSettings key={user.id} user={user} profile={myProfile} onProfileChange={setProfile} Avatar={Avatar} notify={notify} signOut={signOut} /> : <div className="empty-state">Sign in to access your profile settings. <button className="text-button" onClick={() => setDialog(true)}>Sign in</button></div>) : searchTerm ? <SearchResults key={`${activeSearchType}:${searchTerm}`} term={searchTerm} type={activeSearchType} user={user} notify={notify} requestLogin={() => setDialog(true)} /> : <>
-        {postId ? <div className="post-detail-heading"><Link href="/" className="back-link"><ArrowLeft size={18} /> Back to feed</Link><h1>Post</h1></div>
+        {postId ? <div className="post-detail-heading">{!embedded && <Link href="/" className="back-link"><ArrowLeft size={18} /> Back to feed</Link>}<h1>Post</h1></div>
           : <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFILE" : "COMMUNITY"}</p><h1>{profileId ? "User profile" : "Explore"}</h1><p>{profileId ? "Posts and information about this user." : "Posts, conversations and ideas from the community."}</p></div></div>}
         {!postId && (profileId ? <section className="profile-card">
           {viewProfile ? <><Avatar name={viewProfile.display_name} path={viewProfile.avatar_path} large /><div className="profile-info"><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "No bio yet."}</p><p className="follower-count">{followerCountError ? <>Could not load followers. <button className="text-button" onClick={() => setFollowVersion((current) => current + 1)}>Try again</button></> : followerCount === null ? "Loading followers..." : `${followerCount} ${followerCount === 1 ? "follower" : "followers"}`}</p></div>
@@ -826,14 +978,14 @@ export default function Community() {
         </div>
         </>}
       </main>
-      {user && <aside className="following-sidebar" aria-labelledby="following-title">
+      {!embedded && user && <aside className="following-sidebar" aria-labelledby="following-title">
         <h2 id="following-title">Following</h2>
         {followingLoading || (!followingError && followingOwner !== user.id) ? <p className="following-message">Loading...</p>
           : followingError ? <p className="following-message">Could not load following: {followingError} <button className="text-button" onClick={() => setFollowVersion((current) => current + 1)}>Try again</button></p>
           : following.length ? <ul className="following-list">{following.map((item) => <li key={item.id}><Link href={`/?profil=${item.id}`}><Avatar name={item.display_name} path={item.avatar_path} /><span>{item.display_name}</span></Link></li>)}</ul>
           : <p className="following-message">People you follow will appear here.</p>}
       </aside>}
-      <NavigationSidebar notify={notify} current={settings ? { type: "settings" } : postId ? { type: "post", id: postId, name: loadedFeedKey === feedKey ? posts.find((post) => post.id === postId)?.profiles?.display_name : undefined, date: loadedFeedKey === feedKey ? posts.find((post) => post.id === postId)?.created_at : undefined } : profileId ? { type: "profile", id: profileId, name: viewProfile?.id === profileId ? viewProfile.display_name : undefined } : searchTerm ? { type: "search", term: searchTerm, searchType: activeSearchType } : { type: "explore" }} />
+      {!embedded && <NavigationSidebar notify={notify} current={currentNavigation} />}
       </div>
 
       {dialog && supabase && <AuthDialog close={() => setDialog(false)} notify={notify} />}

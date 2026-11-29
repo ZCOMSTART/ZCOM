@@ -9,6 +9,8 @@ Na profilach można zobaczyć liczbę obserwujących; zalogowani użytkownicy mo
 Wyszukiwarka na górnym pasku przeszukuje treść wpisów lub nazwy użytkowników, zależnie od wybranej kategorii. Wyniki są wyświetlane po 25 na stronę. Po prawej znajdują się karty Explore, otwartych profili, wpisów i wyszukiwań; ponowne otwarcie tej samej strony nie tworzy duplikatu. Karty można przestawiać przeciągając je lub klawiszami strzałek, a poza Explore także zamykać. Podczas przeciągania pozostałe karty płynnie ustępują miejsca. Lista i kolejność są zapamiętywane w przeglądarce.
 Ustawienia profilu mają własną kartę nawigacji. Umożliwiają zmianę awatara, nazwy, bio, hasła i e-maila, wylogowanie oraz usunięcie konta po potwierdzeniu hasła i nazwy. Data urodzenia i wyliczana z niej grupa wiekowa są prywatne, nie wpływają na działanie konta i wymagają wieku co najmniej 13 lat. Nie zastępuje to weryfikacji wieku przy rejestracji.
 Przełączanie kart, profili, wpisów i wyszukiwań nie przeładowuje całej strony. Podczas pobierania danych wskaźnik ładowania pojawia się w obszarze treści.
+Na komputerze przeciągnięcie ponad połowy kafelka wpisu poza prawy panel i upuszczenie go nad stroną otwiera okno nad Explore. Okno można przesuwać za górny pasek, zwinąć, zamknąć lub odłożyć do panelu przeciągnięciem albo przyciskiem. Linki w oknie otwierają treść w tym samym oknie. Pozycja, kolejność i stan zwinięcia są zapamiętywane w przeglądarce; na małym ekranie dostępne są zwykłe kafelki.
+Zmiany treści, polubień i obserwowania nie odświeżają automatycznie pozostałych otwartych widoków; aby zobaczyć je wszędzie, odśwież stronę.
 
 ## Uruchomienie lokalne
 
