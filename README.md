@@ -6,7 +6,7 @@ Interfejs dopasowuje się do szerokości ekranu. Przełącznik na górnym pasku 
 Językiem interfejsu jest angielski; treści i nazwy podane przez użytkowników pozostają bez zmian.
 Kliknięcie wpisu otwiera jego osobny widok z komentarzami. Ikona komentarzy otwiera ten sam widok i kieruje zalogowanego użytkownika do pola komentarza.
 Na profilach można zobaczyć liczbę obserwujących; zalogowani użytkownicy mogą obserwować inne konta. Lista obserwowanych jest widoczna tylko dla jej właściciela, w stałym panelu po lewej stronie wpisów lub pod nimi na małych ekranach.
-Wyszukiwarka na górnym pasku przeszukuje treść wpisów lub nazwy użytkowników, zależnie od wybranej kategorii. Wyniki są wyświetlane po 25 na stronę. Karta Explore po prawej prowadzi na stronę główną; jej pozycję można zmienić przeciągając kartę lub używając klawiszy strzałek. Pozycja jest zapamiętywana w przeglądarce.
+Wyszukiwarka na górnym pasku przeszukuje treść wpisów lub nazwy użytkowników, zależnie od wybranej kategorii. Wyniki są wyświetlane po 25 na stronę. Po prawej znajdują się karty Explore, otwartych profili, wpisów i wyszukiwań; ponowne otwarcie tej samej strony nie tworzy duplikatu. Karty można przestawiać przeciągając je lub klawiszami strzałek, a poza Explore także zamykać. Lista i kolejność są zapamiętywane w przeglądarce.
 
 ## Uruchomienie lokalne
 

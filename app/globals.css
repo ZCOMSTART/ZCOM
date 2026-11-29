@@ -102,10 +102,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .text-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; }
 .text-button:hover { text-decoration: underline; }
 .navigation-sidebar { position: fixed; top: 72px; right: 0; bottom: 0; width: 260px; padding: 22px 0; background: var(--surface); }
-.navigation-track { position: relative; height: 100%; }
-.navigation-card { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: center; height: 48px; background: var(--surface-alt); color: var(--ink); cursor: grab; touch-action: none; user-select: none; }
-.navigation-card:active { cursor: grabbing; }
-.navigation-card:hover, .navigation-card.active { background: var(--accent-soft); color: var(--accent); }
+.navigation-track { position: relative; height: 100%; overflow-y: auto; }
+.navigation-space { position: relative; min-height: 100%; }
+.navigation-stack { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; gap: 4px; }
+.navigation-card { position: relative; display: flex; min-width: 0; height: 48px; background: var(--surface-alt); }
+.navigation-card-post { height: 64px; }
+.navigation-card:hover, .navigation-card.active { background: var(--accent-soft); }
+.navigation-card-link { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; justify-content: center; padding: 4px 34px; color: var(--ink); cursor: grab; touch-action: none; user-select: none; }
+.navigation-card-link:active { cursor: grabbing; }
+.navigation-card.active .navigation-card-link, .navigation-card-link:hover { color: var(--accent); }
+.navigation-card-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navigation-card-link time { margin-top: 3px; color: var(--muted); font-size: 11px; }
+.navigation-card-close { position: absolute; top: 50%; right: 8px; display: grid; place-items: center; width: 26px; height: 26px; transform: translateY(-50%); border: 0; background: transparent; color: var(--muted); }
+.navigation-card-close:hover { color: var(--ink); background: var(--surface); }
 .user-result { display: flex; align-items: center; gap: 15px; min-width: 0; padding: 20px; background: var(--surface); }
 .user-result:hover { background: var(--post-hover); }
 .user-result .avatar { border: 1px solid var(--avatar-outline); }

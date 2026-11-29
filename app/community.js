@@ -229,20 +229,111 @@ function SearchResults({ term, type, user, notify, requestLogin }) {
   </>;
 }
 
-function NavigationSidebar({ notify, active }) {
+function navigationKey(tab) {
+  if (tab.type === "explore") return "explore";
+  if (tab.type === "search") return `search:${tab.searchType}:${tab.term}`;
+  return `${tab.type}:${tab.id}`;
+}
+
+function navigationHref(tab) {
+  if (tab.type === "explore") return "/";
+  const params = new URLSearchParams();
+  if (tab.type === "search") {
+    params.set("search", tab.term);
+    params.set("type", tab.searchType);
+  } else {
+    params.set(tab.type === "profile" ? "profil" : "post", tab.id);
+  }
+  return `/?${params}`;
+}
+
+function NavigationSidebar({ notify, current }) {
+  const [tabs, setTabs] = useState([{ type: "explore" }]);
+  const tabsRef = useRef(tabs);
+  const [ready, setReady] = useState(false);
   const [position, setPosition] = useState(0);
   const track = useRef(null);
   const drag = useRef(null);
   const suppressClick = useRef(false);
+  const closing = useRef(null);
+  const currentKey = navigationKey(current);
+
+  useEffect(() => () => {
+    if (drag.current?.frame) cancelAnimationFrame(drag.current.frame);
+  }, []);
 
   useEffect(() => {
     try {
+      const savedTabs = window.localStorage.getItem("zcom-navigation-tabs");
+      if (savedTabs !== null) {
+        const parsed = JSON.parse(savedTabs);
+        if (!Array.isArray(parsed)) throw new Error("Invalid saved cards");
+        const restored = [{ type: "explore" }];
+        for (const tab of parsed) {
+          if (!tab || typeof tab !== "object") throw new Error("Invalid saved card");
+          let entry;
+          if (tab.type === "explore") entry = { type: "explore" };
+          else if ((tab.type === "post" || tab.type === "profile") && typeof tab.id === "string" && tab.id) {
+            entry = { type: tab.type, id: tab.id };
+            if (typeof tab.name === "string") entry.name = tab.name;
+            if (tab.type === "post" && typeof tab.date === "string") entry.date = tab.date;
+          } else if (tab.type === "search" && typeof tab.term === "string" && tab.term && (tab.searchType === "posts" || tab.searchType === "users")) {
+            entry = { type: "search", term: tab.term, searchType: tab.searchType };
+          } else throw new Error("Invalid saved card");
+          if (entry.type === "explore") {
+            const index = restored.findIndex((item) => item.type === "explore");
+            restored.splice(index, 1);
+          }
+          if (!restored.some((item) => navigationKey(item) === navigationKey(entry))) restored.push(entry);
+        }
+        tabsRef.current = restored;
+        setTabs(restored);
+      }
       const saved = window.localStorage.getItem("zcom-explore-position");
       if (saved !== null && Number.isFinite(Number(saved))) setPosition(Math.max(0, Math.min(1, Number(saved))));
     } catch {
-      notify("Could not read the Explore card position.", "error");
+      notify("Could not read saved navigation cards or their position.", "error");
     }
+    setReady(true);
   }, [notify]);
+
+  function updateTabs(next, persist = true) {
+    tabsRef.current = next;
+    setTabs(next);
+    if (persist) {
+      try {
+        window.localStorage.setItem("zcom-navigation-tabs", JSON.stringify(next));
+      } catch {
+        notify("Could not save navigation cards.", "error");
+        return false;
+      }
+    }
+    return true;
+  }
+
+  useEffect(() => {
+    if (!ready || closing.current === currentKey) return;
+    const existing = tabsRef.current.find((tab) => navigationKey(tab) === currentKey);
+    if (!existing) {
+      updateTabs([...tabsRef.current, current]);
+    } else if ((current.name && current.name !== existing.name) || (current.date && current.date !== existing.date)) {
+      updateTabs(tabsRef.current.map((tab) => navigationKey(tab) === currentKey ? { ...tab, ...current } : tab));
+    }
+  }, [ready, currentKey, current.name, current.date]);
+
+  function ensureCardVisible(key) {
+    if (!track.current) return;
+    const card = [...track.current.querySelectorAll("[data-navigation-key]")].find((item) => item.dataset.navigationKey === key);
+    if (!card) return;
+    const bounds = track.current.getBoundingClientRect();
+    const cardBounds = card.getBoundingClientRect();
+    if (cardBounds.top < bounds.top) track.current.scrollTop -= bounds.top - cardBounds.top;
+    else if (cardBounds.bottom > bounds.bottom) track.current.scrollTop += cardBounds.bottom - bounds.bottom;
+  }
+
+  useEffect(() => {
+    if (ready) ensureCardVisible(currentKey);
+  }, [ready, currentKey, tabs.length]);
 
   function savePosition(value) {
     setPosition(value);
@@ -253,47 +344,117 @@ function NavigationSidebar({ notify, active }) {
     }
   }
 
+  function reorderCard(y) {
+    const others = tabsRef.current.filter((tab) => navigationKey(tab) !== drag.current.key);
+    const cards = [...track.current.querySelectorAll("[data-navigation-key]")].filter((item) => item.dataset.navigationKey !== drag.current.key);
+    let index = cards.findIndex((card) => y < card.getBoundingClientRect().top + card.getBoundingClientRect().height / 2);
+    if (index === -1) index = others.length;
+    const moving = tabsRef.current.find((tab) => navigationKey(tab) === drag.current.key);
+    others.splice(index, 0, moving);
+    if (others.some((tab, i) => navigationKey(tab) !== navigationKey(tabsRef.current[i]))) updateTabs(others, false);
+  }
+
   function moveCard(event) {
     if (!drag.current || !track.current) return;
     if (!drag.current.moved && Math.hypot(event.clientX - drag.current.startX, event.clientY - drag.current.startY) < 5) return;
     drag.current.moved = true;
     const bounds = track.current.getBoundingClientRect();
-    const available = Math.max(0, bounds.height - 48);
-    const next = available ? Math.max(0, Math.min(1, (event.clientY - bounds.top - drag.current.offset) / available)) : 0;
-    drag.current.position = next;
-    setPosition(next);
+    if (tabsRef.current.length === 1) {
+      const available = Math.max(0, bounds.height - 48);
+      const next = available ? Math.max(0, Math.min(1, (event.clientY - bounds.top - drag.current.offset) / available)) : 0;
+      drag.current.position = next;
+      setPosition(next);
+      return;
+    }
+    drag.current.y = event.clientY;
+    drag.current.direction = event.clientY < bounds.top + 32 ? -1 : event.clientY > bounds.bottom - 32 ? 1 : 0;
+    reorderCard(event.clientY);
+    if (drag.current.direction && !drag.current.frame) {
+      const scroll = () => {
+        if (!drag.current || !track.current) return;
+        if (!drag.current.direction) { drag.current.frame = null; return; }
+        const previous = track.current.scrollTop;
+        track.current.scrollTop += drag.current.direction * 12;
+        if (previous !== track.current.scrollTop) reorderCard(drag.current.y);
+        drag.current.frame = requestAnimationFrame(scroll);
+      };
+      drag.current.frame = requestAnimationFrame(scroll);
+    }
   }
 
+  function closeTab(tab) {
+    const key = navigationKey(tab);
+    const index = tabsRef.current.findIndex((item) => navigationKey(item) === key);
+    const previous = tabsRef.current;
+    const remaining = tabsRef.current.filter((item) => navigationKey(item) !== key);
+    closing.current = key;
+    const saved = updateTabs(remaining);
+    if (key === currentKey) {
+      if (!saved) {
+        closing.current = null;
+        updateTabs(previous, false);
+        return;
+      }
+      const next = remaining[Math.min(index, remaining.length - 1)];
+      window.location.assign(navigationHref(next));
+    }
+  }
+
+  const height = tabs.reduce((total, tab) => total + (tab.type === "post" ? 64 : 48), 0) + Math.max(0, tabs.length - 1) * 4;
   return <aside className="navigation-sidebar" aria-label="Navigation cards">
     <div className="navigation-track" ref={track}>
-      <a href="/" draggable={false} className={active ? "navigation-card active" : "navigation-card"} style={{ top: `calc(${position * 100}% - ${position * 48}px)` }} aria-current={active ? "page" : undefined} title="Drag or use arrow keys to move" onPointerDown={(event) => {
+      <div className="navigation-space" style={{ height: `max(100%, ${height}px)` }}>
+      <div className="navigation-stack" style={{ top: `max(0px, calc(${position * 100}% - ${position * height}px))` }}>
+      {tabs.map((tab) => {
+        const key = navigationKey(tab);
+        const label = tab.type === "explore" ? "Explore" : tab.type === "post" ? `${tab.name || "User"}: Post` : tab.type === "profile" ? tab.name || "Profile" : `Search (${tab.searchType === "users" ? "Users" : "Posts"}): ${tab.term}`;
+        const date = tab.type === "post" && tab.date && !Number.isNaN(Date.parse(tab.date))
+          ? new Date(tab.date).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : null;
+        return <div key={key} data-navigation-key={key} className={`navigation-card${key === currentKey ? " active" : ""}${tab.type === "post" ? " navigation-card-post" : ""}`}>
+        <a href={navigationHref(tab)} draggable={false} className="navigation-card-link" aria-current={key === currentKey ? "page" : undefined} title="Drag or use arrow keys to move" onPointerDown={(event) => {
           if (event.button !== 0) return;
           suppressClick.current = false;
           const card = event.currentTarget.getBoundingClientRect();
-          drag.current = { offset: event.clientY - card.top, startX: event.clientX, startY: event.clientY, position, original: position, moved: false };
+          drag.current = { key, offset: event.clientY - card.top, startX: event.clientX, startY: event.clientY, position, original: position, originalTabs: tabsRef.current, moved: false };
           event.currentTarget.setPointerCapture(event.pointerId);
         }} onPointerMove={moveCard} onPointerUp={() => {
           if (drag.current?.moved) {
             suppressClick.current = true;
-            savePosition(drag.current.position);
+            if (tabsRef.current.length === 1) savePosition(drag.current.position);
+            else updateTabs(tabsRef.current);
           }
+          if (drag.current?.frame) cancelAnimationFrame(drag.current.frame);
           drag.current = null;
         }} onPointerCancel={() => {
-          if (drag.current) setPosition(drag.current.original);
+          if (drag.current) {
+            if (drag.current.frame) cancelAnimationFrame(drag.current.frame);
+            setPosition(drag.current.original);
+            updateTabs(drag.current.originalTabs, false);
+          }
           drag.current = null;
         }} onClick={(event) => {
           if (suppressClick.current && event.detail !== 0) event.preventDefault();
           suppressClick.current = false;
         }} onKeyDown={(event) => {
-          let next = position;
-          if (event.key === "ArrowUp") next = Math.max(0, position - 0.05);
-          else if (event.key === "ArrowDown") next = Math.min(1, position + 0.05);
-          else if (event.key === "Home") next = 0;
-          else if (event.key === "End") next = 1;
-          else return;
+          if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
           event.preventDefault();
-          savePosition(next);
-        }}>Explore</a>
+          if (tabsRef.current.length === 1) {
+            const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : Math.max(0, Math.min(1, position + (event.key === "ArrowUp" ? -0.05 : 0.05)));
+            savePosition(next);
+          } else {
+            const index = tabsRef.current.findIndex((item) => navigationKey(item) === key);
+            const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? tabsRef.current.length - 1 : Math.max(0, Math.min(tabsRef.current.length - 1, index + (event.key === "ArrowUp" ? -1 : 1)));
+            const next = [...tabsRef.current];
+            next.splice(nextIndex, 0, next.splice(index, 1)[0]);
+            updateTabs(next);
+            requestAnimationFrame(() => ensureCardVisible(key));
+          }
+        }}><span className="navigation-card-label">{label}</span>{date && <time dateTime={tab.date}>{date}</time>}</a>
+        {tab.type !== "explore" && <button className="navigation-card-close" type="button" aria-label={`Close ${label}`} onClick={() => closeTab(tab)}><X size={15} /></button>}
+        </div>;
+      })}
+      </div>
+      </div>
     </div>
   </aside>;
 }
@@ -597,7 +758,7 @@ export default function Community() {
           : following.length ? <ul className="following-list">{following.map((item) => <li key={item.id}><a href={`/?profil=${item.id}`}><Avatar name={item.display_name} /><span>{item.display_name}</span></a></li>)}</ul>
           : <p className="following-message">People you follow will appear here.</p>}
       </aside>}
-      <NavigationSidebar notify={notify} active={!profileId && !postId && !searchTerm} />
+      <NavigationSidebar notify={notify} current={postId ? { type: "post", id: postId, name: posts.find((post) => post.id === postId)?.profiles?.display_name, date: posts.find((post) => post.id === postId)?.created_at } : profileId ? { type: "profile", id: profileId, name: viewProfile?.id === profileId ? viewProfile.display_name : undefined } : searchTerm ? { type: "search", term: searchTerm, searchType: activeSearchType } : { type: "explore" }} />
       </div>
 
       {dialog && supabase && <AuthDialog close={() => setDialog(false)} notify={notify} />}
