@@ -257,6 +257,7 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: .8; }
 .message-form textarea { flex: 1; min-width: 0; min-height: 42px; max-height: 120px; padding: 10px 14px; border: 0; border-radius: 14px; resize: vertical; background: var(--surface-alt); color: var(--ink); }
 .message-form .primary-button { border-radius: 12px; }
 .profile-friend-error { flex-basis: 100%; color: var(--danger-ink); font-size: 13px; }
+.voice-call-panel { position: fixed; z-index: 2147483647; right: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: min(360px, calc(100vw - 32px)); padding: 18px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 30px #0005; overflow-wrap: anywhere; }
 
 .profile-card { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 24px; }
 .profile-card h2 { margin: 0 0 5px; font-size: 22px; }

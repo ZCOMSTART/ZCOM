@@ -202,7 +202,11 @@ export function Chat({ user, profile, Avatar, conversationId, notify }) {
   const isRecipient = conversation && conversation.initiator !== user.id;
   const waiting = isRecipient && conversation.status !== "accepted";
   return <>
-    <div className="page-heading"><div><p className="overline">ZCOM / MESSAGES</p><h1>{other?.display_name || "Conversation"}</h1></div></div>
+    <div className="page-heading"><div><p className="overline">ZCOM / MESSAGES</p><h1>{other?.display_name || "Conversation"}</h1></div>
+      {conversation && friend && conversation.status === "accepted" && <button className="outline-button" type="button" onClick={() => {
+        window.top.postMessage({ type: "zcom-start-voice-call", conversationId }, window.location.origin);
+      }}>Voice call</button>}
+    </div>
     {error ? <div className="empty-state">Could not load conversation: {error} <button className="text-button" onClick={load}>Try again</button></div>
       : !conversation || !messages ? <div className="page-loading">Loading conversation...</div> : <>
         {!friend && <p className="social-notice">You are no longer mutual friends. Your message history is available, but messaging is disabled.</p>}

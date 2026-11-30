@@ -12,6 +12,7 @@ import ProfileSettings from "./profile-settings";
 import FloatingWindow from "./floating-window";
 import { interpolateRect } from "./window-geometry.mjs";
 import { Chat, FriendMessageButton, Friends, NotificationLink, Notifications } from "./social";
+import VoiceCalls from "./voice-calls";
 
 const MAX_FILE_SIZE = 10_000_000;
 const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
@@ -963,6 +964,7 @@ export default function Community() {
 
   return (
     <div className={`app-shell${embedded ? " embedded" : ""}`} data-theme={theme}>
+      {!embedded && <VoiceCalls key={user?.id || "guest"} user={user} notify={notify} />}
       {!embedded && <header className="topbar">
         <form className="search-form" action="/" method="get" role="search" onSubmit={(event) => {
           event.preventDefault();
