@@ -6,6 +6,12 @@ import { supabase } from "../lib/supabase";
 
 const REFRESH_MS = 10000;
 
+async function openConversation(id, router, notify) {
+  const { data, error } = await supabase.rpc("start_conversation", { other_user: id });
+  if (error) notify(`Could not open conversation: ${error.message}`, "error");
+  else router.push(`/?chat=${data}`);
+}
+
 function usePolling(load) {
   useEffect(() => {
     load();
@@ -99,9 +105,7 @@ export function Friends({ user, notify, router }) {
   usePolling(load);
   async function start(id) {
     setBusy(id);
-    const { data, error: resultError } = await supabase.rpc("start_conversation", { other_user: id });
-    if (resultError) notify(`Could not open conversation: ${resultError.message}`, "error");
-    else router.push(`/?chat=${data}`);
+    await openConversation(id, router, notify);
     setBusy(null);
   }
   return <>
@@ -118,7 +122,32 @@ export function Friends({ user, notify, router }) {
   </>;
 }
 
-export function Chat({ user, conversationId, notify }) {
+export function FriendMessageButton({ user, profileId, followVersion, router, notify }) {
+  const [result, setResult] = useState(null);
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setResult(null);
+    if (!supabase || !user?.id || !profileId || user.id === profileId) return () => { active = false; };
+    supabase.rpc("are_friends", { other_user: profileId }).then(({ data, error }) => {
+      if (active) setResult({ userId: user.id, profileId, friend: data, error });
+    });
+    return () => { active = false; };
+  }, [user?.id, profileId, followVersion, version]);
+
+  if (!result || result.userId !== user?.id || result.profileId !== profileId) return null;
+  if (result.error) return <p className="profile-friend-error">Could not check friendship: {result.error.message} <button className="text-button" onClick={() => setVersion((current) => current + 1)}>Try again</button></p>;
+  if (!result.friend) return null;
+  return <button className="outline-button" disabled={busy} onClick={async () => {
+    setBusy(true);
+    await openConversation(profileId, router, notify);
+    setBusy(false);
+  }}>{busy ? "Opening..." : "Message"}</button>;
+}
+
+export function Chat({ user, profile, Avatar, conversationId, notify }) {
   const [conversation, setConversation] = useState(null);
   const [messages, setMessages] = useState(null);
   const [friend, setFriend] = useState(false);
@@ -140,7 +169,7 @@ export function Chat({ user, conversationId, notify }) {
     const otherId = c.first_user === user.id ? c.second_user : c.first_user;
     const [posts, profile, friendship] = await Promise.all([
       supabase.from("messages").select("id, sender_id, content, created_at").eq("conversation_id", c.id).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(limit),
-      supabase.from("profiles").select("id, display_name").eq("id", otherId).maybeSingle(),
+      supabase.from("profiles").select("id, display_name, avatar_path").eq("id", otherId).maybeSingle(),
       supabase.rpc("are_friends", { other_user: otherId }),
     ]);
     if (current !== request.current) return;
@@ -182,8 +211,20 @@ export function Chat({ user, conversationId, notify }) {
           {conversation.status === "pending" && <button className="outline-button" disabled={busy || !friend} onClick={() => respond(false)}>Move to spam</button>}</div>}
         {!isRecipient && conversation.status !== "accepted" && <p className="social-notice">Waiting for the other person to accept this conversation.</p>}
         {messages.length === limit && <button className="outline-button" onClick={() => setLimit((current) => current + 100)}>Load earlier messages</button>}
-        <div ref={messageList} className="message-list">{messages.map((message) => <div key={message.id} className={`message-bubble${message.sender_id === user.id ? " own" : ""}`}><p>{message.content}</p><time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString("en-GB")}</time></div>)}</div>
-        <form className="message-form" onSubmit={send}><textarea aria-label="Message" value={text} onChange={(event) => setText(event.target.value)} maxLength={2000} disabled={!friend || waiting || busy} placeholder="Write a message..." /><button className="primary-button" disabled={!friend || waiting || busy || !text.trim()}>Send</button></form>
+        <div className="conversation-panel">
+          <div ref={messageList} className="message-list" aria-label="Messages">
+            {messages.map((message) => {
+              const own = message.sender_id === user.id;
+              const sender = own ? profile : other;
+              const name = sender?.display_name || (own ? "You" : "User");
+              return <div key={message.id} className={`message-row${own ? " own" : ""}`}>
+                <Link href={`/?profil=${message.sender_id}`} aria-label={`Profile: ${name}`}><Avatar name={name} path={sender?.avatar_path} /></Link>
+                <div className="message-entry"><div className="message-meta"><span>{name}</span><time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString("en-GB")}</time></div><div className="message-bubble"><p>{message.content}</p></div></div>
+              </div>;
+            })}
+          </div>
+          <form className="message-form" onSubmit={send}><textarea aria-label="Message" value={text} onChange={(event) => setText(event.target.value)} maxLength={2000} disabled={!friend || waiting || busy} placeholder="Write a message..." /><button className="primary-button" disabled={!friend || waiting || busy || !text.trim()}>Send</button></form>
+        </div>
       </>}
   </>;
 }

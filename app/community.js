@@ -11,7 +11,7 @@ import { supabase } from "../lib/supabase";
 import ProfileSettings from "./profile-settings";
 import FloatingWindow from "./floating-window";
 import { interpolateRect } from "./window-geometry.mjs";
-import { Chat, Friends, NotificationLink, Notifications } from "./social";
+import { Chat, FriendMessageButton, Friends, NotificationLink, Notifications } from "./social";
 
 const MAX_FILE_SIZE = 10_000_000;
 const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
@@ -271,7 +271,7 @@ function navigationCardHeight(tab) {
 }
 
 function navigationLabel(tab) {
-  return tab.type === "explore" ? "Explore" : tab.type === "settings" ? "Profile settings" : tab.type === "notifications" ? "Notifications" : tab.type === "friends" ? "Friends" : tab.type === "chat" ? "Conversation" : tab.type === "post" ? `${tab.name || "User"}: Post` : tab.type === "profile" ? tab.name || "Profile" : `Search (${tab.searchType === "users" ? "Users" : "Posts"}): ${tab.term}`;
+  return tab.type === "explore" ? "Explore" : tab.type === "settings" ? "Profile settings" : tab.type === "notifications" ? "Notifications" : tab.type === "friends" ? "Friends" : tab.type === "chat" ? "Messages" : tab.type === "post" ? `${tab.name || "User"}: Post` : tab.type === "profile" ? tab.name || "Profile" : `Search (${tab.searchType === "users" ? "Users" : "Posts"}): ${tab.term}`;
 }
 
 function NavigationSidebar({ notify, current }) {
@@ -485,7 +485,7 @@ function NavigationSidebar({ notify, current }) {
     if (!drag.current.moved && Math.hypot(event.clientX - drag.current.startX, event.clientY - drag.current.startY) < 5) return;
     drag.current.moved = true;
     const bounds = track.current.getBoundingClientRect();
-    if (desktop && ["post", "notifications"].includes(drag.current.type)) {
+    if (desktop && ["post", "notifications", "chat"].includes(drag.current.type)) {
       drag.current.left = event.clientX - drag.current.offsetX;
       drag.current.detach = drag.current.left + drag.current.width / 2 < bounds.left;
       if (drag.current.left < bounds.left) {
@@ -988,12 +988,13 @@ export default function Community() {
       <div className="content-layout">
       <main className="main-column">
         {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss message"><X size={17} /></button></div>}
-        {socialView ? (sessionLoading ? <Loading /> : !user ? <div className="empty-state">Sign in to access this page. <button className="text-button" onClick={() => setDialog(true)}>Sign in</button></div> : notifications ? <Notifications key={user.id} user={user} notify={notify} /> : friendsView ? <Friends key={user.id} user={user} notify={notify} router={router} /> : <Chat key={`${user.id}:${chatId}`} user={user} conversationId={chatId} notify={notify} />) : settings ? (sessionLoading ? <Loading /> : user ? <ProfileSettings key={user.id} user={user} profile={myProfile} onProfileChange={setProfile} Avatar={Avatar} notify={notify} signOut={signOut} /> : <div className="empty-state">Sign in to access your profile settings. <button className="text-button" onClick={() => setDialog(true)}>Sign in</button></div>) : searchTerm ? <SearchResults key={`${activeSearchType}:${searchTerm}`} term={searchTerm} type={activeSearchType} user={user} notify={notify} requestLogin={() => setDialog(true)} /> : <>
+        {socialView ? (sessionLoading ? <Loading /> : !user ? <div className="empty-state">Sign in to access this page. <button className="text-button" onClick={() => setDialog(true)}>Sign in</button></div> : notifications ? <Notifications key={user.id} user={user} notify={notify} /> : friendsView ? <Friends key={user.id} user={user} notify={notify} router={router} /> : <Chat key={`${user.id}:${chatId}`} user={user} profile={myProfile} Avatar={Avatar} conversationId={chatId} notify={notify} />) : settings ? (sessionLoading ? <Loading /> : user ? <ProfileSettings key={user.id} user={user} profile={myProfile} onProfileChange={setProfile} Avatar={Avatar} notify={notify} signOut={signOut} /> : <div className="empty-state">Sign in to access your profile settings. <button className="text-button" onClick={() => setDialog(true)}>Sign in</button></div>) : searchTerm ? <SearchResults key={`${activeSearchType}:${searchTerm}`} term={searchTerm} type={activeSearchType} user={user} notify={notify} requestLogin={() => setDialog(true)} /> : <>
         {postId ? <div className="post-detail-heading">{!embedded && <Link href="/" className="back-link"><ArrowLeft size={18} /> Back to feed</Link>}<h1>Post</h1></div>
           : <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFILE" : "COMMUNITY"}</p><h1>{profileId ? "User profile" : "Explore"}</h1><p>{profileId ? "Posts and information about this user." : "Posts, conversations and ideas from the community."}</p></div></div>}
         {!postId && (profileId ? <section className="profile-card">
           {viewProfile ? <><Avatar name={viewProfile.display_name} path={viewProfile.avatar_path} large /><div className="profile-info"><h2>{viewProfile.display_name}</h2><p className="muted">{viewProfile.bio || "No bio yet."}</p><p className="follower-count">{followerCountError ? <>Could not load followers. <button className="text-button" onClick={() => setFollowVersion((current) => current + 1)}>Try again</button></> : followerCount === null ? "Loading followers..." : `${followerCount} ${followerCount === 1 ? "follower" : "followers"}`}</p></div>
             {user?.id === profileId ? <Link className="outline-button profile-action" href="/?settings=1">Edit profile</Link> : <button className="primary-button profile-action" onClick={toggleFollow} disabled={followBusy || (!!user && (followingLoading || followingOwner !== user.id))} aria-pressed={user ? followingOwner === user.id && following.some((item) => item.id === profileId) : undefined}>{followBusy ? "Please wait..." : user && followingOwner === user.id && following.some((item) => item.id === profileId) ? "Unfollow" : "Follow"}</button>}
+            {user?.id !== profileId && <FriendMessageButton user={user} profileId={profileId} followVersion={followVersion} router={router} notify={notify} />}
           </> : !supabase ? <p className="muted">Could not load profile. Check the project setup instructions.</p> : profileResult?.id !== profileId ? <Loading /> : <p className="muted">{profileResult.error ? "Could not load profile." : "Profile not found."}</p>}
         </section> : <>
           <form id="composer" className="composer" onSubmit={publish}>
