@@ -4,13 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowLeft, ArrowUpRight, CircleAlert, Heart, ImagePlus, LogIn,
+  ArrowLeft, ArrowUpRight, Bell, CircleAlert, Heart, ImagePlus, LogIn,
   MessageCircle, Moon, MoreHorizontal, Plus, Search, Send, Sun, Trash2, UserRound, X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import ProfileSettings from "./profile-settings";
 import FloatingWindow from "./floating-window";
 import { interpolateRect } from "./window-geometry.mjs";
+import { Chat, Friends, NotificationLink, Notifications } from "./social";
 
 const MAX_FILE_SIZE = 10_000_000;
 const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
@@ -241,7 +242,7 @@ function SearchResults({ term, type, user, notify, requestLogin }) {
 
 function navigationKey(tab) {
   if (tab.type === "explore") return "explore";
-  if (tab.type === "settings") return "settings";
+  if (["settings", "notifications", "friends"].includes(tab.type)) return tab.type;
   if (tab.type === "search") return `search:${tab.searchType}:${tab.term}`;
   return `${tab.type}:${tab.id}`;
 }
@@ -253,12 +254,14 @@ function navigationSlotKey(tab) {
 function navigationHref(tab) {
   if (tab.type === "explore") return "/";
   if (tab.type === "settings") return "/?settings=1";
+  if (tab.type === "notifications") return "/?notifications=1";
+  if (tab.type === "friends") return "/?friends=1";
   const params = new URLSearchParams();
   if (tab.type === "search") {
     params.set("search", tab.term);
     params.set("type", tab.searchType);
   } else {
-    params.set(tab.type === "profile" ? "profil" : "post", tab.id);
+    params.set(tab.type === "profile" ? "profil" : tab.type === "chat" ? "chat" : "post", tab.id);
   }
   return `/?${params}`;
 }
@@ -268,7 +271,7 @@ function navigationCardHeight(tab) {
 }
 
 function navigationLabel(tab) {
-  return tab.type === "explore" ? "Explore" : tab.type === "settings" ? "Profile settings" : tab.type === "post" ? `${tab.name || "User"}: Post` : tab.type === "profile" ? tab.name || "Profile" : `Search (${tab.searchType === "users" ? "Users" : "Posts"}): ${tab.term}`;
+  return tab.type === "explore" ? "Explore" : tab.type === "settings" ? "Profile settings" : tab.type === "notifications" ? "Notifications" : tab.type === "friends" ? "Friends" : tab.type === "chat" ? "Conversation" : tab.type === "post" ? `${tab.name || "User"}: Post` : tab.type === "profile" ? tab.name || "Profile" : `Search (${tab.searchType === "users" ? "Users" : "Posts"}): ${tab.term}`;
 }
 
 function NavigationSidebar({ notify, current }) {
@@ -309,8 +312,8 @@ function NavigationSidebar({ notify, current }) {
         for (const tab of parsed) {
           if (!tab || typeof tab !== "object") throw new Error("Invalid saved card");
           let entry;
-          if (tab.type === "explore" || tab.type === "settings") entry = { type: tab.type };
-          else if ((tab.type === "post" || tab.type === "profile") && typeof tab.id === "string" && tab.id) {
+          if (["explore", "settings", "notifications", "friends"].includes(tab.type)) entry = { type: tab.type };
+          else if ((tab.type === "post" || tab.type === "profile" || tab.type === "chat") && typeof tab.id === "string" && tab.id) {
             entry = { type: tab.type, id: tab.id };
             if (typeof tab.name === "string") entry.name = tab.name;
             if (tab.type === "post" && typeof tab.date === "string") entry.date = tab.date;
@@ -405,8 +408,8 @@ function NavigationSidebar({ notify, current }) {
     if (!tab || typeof tab !== "object") return;
     let next;
     if (tab.type === "explore") { closeWindow(id); return; }
-    if (tab.type === "settings") next = { type: "settings" };
-    else if ((tab.type === "post" || tab.type === "profile") && typeof tab.id === "string" && tab.id) {
+    if (["settings", "notifications", "friends"].includes(tab.type)) next = { type: tab.type };
+    else if ((tab.type === "post" || tab.type === "profile" || tab.type === "chat") && typeof tab.id === "string" && tab.id) {
       next = { type: tab.type, id: tab.id };
       if (typeof tab.name === "string") next.name = tab.name;
       if (tab.type === "post" && typeof tab.date === "string") next.date = tab.date;
@@ -482,7 +485,7 @@ function NavigationSidebar({ notify, current }) {
     if (!drag.current.moved && Math.hypot(event.clientX - drag.current.startX, event.clientY - drag.current.startY) < 5) return;
     drag.current.moved = true;
     const bounds = track.current.getBoundingClientRect();
-    if (desktop && drag.current.type === "post") {
+    if (desktop && ["post", "notifications"].includes(drag.current.type)) {
       drag.current.left = event.clientX - drag.current.offsetX;
       drag.current.detach = drag.current.left + drag.current.width / 2 < bounds.left;
       if (drag.current.left < bounds.left) {
@@ -642,7 +645,7 @@ function NavigationSidebar({ notify, current }) {
   {dragGhost && <>
     <div className="window-placement-backdrop" aria-hidden="true" style={{ top: dragGhost.topbar, right: dragGhost.sidebar, opacity: dragGhost.progress }} />
     <div className="window-placement-preview" aria-hidden="true" style={{ left: dragGhost.x, top: dragGhost.y, width: dragGhost.width, height: dragGhost.height, borderRadius: dragGhost.progress * 5 }}>
-      <div className="window-preview-label" style={{ height: 64 - 20 * dragGhost.progress }}><span>{dragGhost.label}</span>{dragGhost.date && <time style={{ opacity: 1 - dragGhost.progress }}>{dragGhost.date}</time>}</div>
+      <div className="window-preview-label" style={{ height: drag.current.height + (44 - drag.current.height) * dragGhost.progress }}><span>{dragGhost.label}</span>{dragGhost.date && <time style={{ opacity: 1 - dragGhost.progress }}>{dragGhost.date}</time>}</div>
     </div>
   </>}
   {desktop && tabs.filter((tab) => tab.window).map((tab) => <FloatingWindow key={tab.window.id} tab={tab} href={navigationHref(tab)} label={navigationLabel(tab)} active={currentKey === "explore"}
@@ -663,9 +666,13 @@ export default function Community() {
   const router = useRouter();
   const params = useSearchParams();
   const settings = params.get("settings") === "1";
-  const postId = settings ? null : params.get("post");
-  const profileId = settings || postId ? null : params.get("profil");
-  const searchTerm = !settings && !postId && !profileId ? params.get("search")?.trim() || null : null;
+  const notifications = !settings && params.get("notifications") === "1";
+  const friendsView = !settings && !notifications && params.get("friends") === "1";
+  const chatId = !settings && !notifications && !friendsView ? params.get("chat") : null;
+  const socialView = notifications || friendsView || !!chatId;
+  const postId = settings || socialView ? null : params.get("post");
+  const profileId = settings || socialView || postId ? null : params.get("profil");
+  const searchTerm = !settings && !socialView && !postId && !profileId ? params.get("search")?.trim() || null : null;
   const activeSearchType = params.get("type") === "users" ? "users" : "posts";
   const focusComment = params.get("comment") === "1";
   const feedKey = postId ? `post:${postId}` : profileId ? `profile:${profileId}` : "explore";
@@ -734,7 +741,7 @@ export default function Community() {
   function startPost() {
     if (!user) {
       setDialog(true);
-    } else if (profileId || postId || searchTerm || settings) {
+    } else if (profileId || postId || searchTerm || settings || socialView) {
       router.push("/#composer");
     } else {
       document.getElementById("composer")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -747,7 +754,7 @@ export default function Community() {
     const currentPost = currentParams.get("post");
     const currentProfile = currentPost ? null : currentParams.get("profil");
     const currentKey = currentPost ? `post:${currentPost}` : currentProfile ? `profile:${currentProfile}` : "explore";
-    if (currentParams.get("settings") === "1" || (!currentPost && !currentProfile && currentParams.get("search")?.trim()) || currentKey !== feedKey) return;
+    if (currentParams.get("settings") === "1" || currentParams.get("notifications") === "1" || currentParams.get("friends") === "1" || currentParams.get("chat") || (!currentPost && !currentProfile && currentParams.get("search")?.trim()) || currentKey !== feedKey) return;
     const request = ++feedRequest.current;
     setLoading(true);
     if (!supabase) {
@@ -781,9 +788,9 @@ export default function Community() {
   }, [searchTerm, activeSearchType]);
 
   useEffect(() => {
-    if (!settings && !searchTerm) refresh();
+    if (!settings && !socialView && !searchTerm) refresh();
     return () => { feedRequest.current += 1; setLoadedFeedKey(null); };
-  }, [settings, searchTerm, refresh]);
+  }, [settings, socialView, searchTerm, refresh]);
 
   useEffect(() => {
     if (settings || postId || profileId || searchTerm || window.location.hash !== "#composer" || !user) return;
@@ -937,7 +944,7 @@ export default function Community() {
     else router.push("/");
   }
 
-  const currentNavigation = settings ? { type: "settings" } : postId
+  const currentNavigation = settings ? { type: "settings" } : notifications ? { type: "notifications" } : friendsView ? { type: "friends" } : chatId ? { type: "chat", id: chatId } : postId
     ? { type: "post", id: postId, name: loadedFeedKey === feedKey ? posts.find((post) => post.id === postId)?.profiles?.display_name : undefined, date: loadedFeedKey === feedKey ? posts.find((post) => post.id === postId)?.created_at : undefined }
     : profileId ? { type: "profile", id: profileId, name: viewProfile?.id === profileId ? viewProfile.display_name : undefined }
     : searchTerm ? { type: "search", term: searchTerm, searchType: activeSearchType } : { type: "explore" };
@@ -970,6 +977,8 @@ export default function Community() {
         <Link href="/" className="logo" aria-label="ZCOM — home">ZCOM</Link>
         <div className="top-actions">
           <button className="theme-button" onClick={toggleTheme} aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"} title={theme === "light" ? "Dark mode" : "Light mode"}>{theme === "light" ? <Moon size={19} /> : <Sun size={19} />}</button>
+          <NotificationLink key={user?.id || "guest"} user={user} Bell={Bell} />
+          {user && <Link href="/?friends=1" className="header-button">Friends</Link>}
           {user ? <>
             <Link href="/?settings=1" className="account-link" aria-label="Profile settings"><Avatar name={myProfile?.display_name} path={myProfile?.avatar_path} /><span>{myProfile?.display_name || "My profile"}</span><UserRound size={17} /></Link>
           </> : <button className="header-button" onClick={() => setDialog(true)} aria-label="Sign in"><LogIn size={18} /><span>Sign in</span></button>}
@@ -979,7 +988,7 @@ export default function Community() {
       <div className="content-layout">
       <main className="main-column">
         {notice && <div className={`notice ${notice.type}`} role="status"><CircleAlert size={18} /><span>{notice.message}</span><button className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss message"><X size={17} /></button></div>}
-        {settings ? (sessionLoading ? <Loading /> : user ? <ProfileSettings key={user.id} user={user} profile={myProfile} onProfileChange={setProfile} Avatar={Avatar} notify={notify} signOut={signOut} /> : <div className="empty-state">Sign in to access your profile settings. <button className="text-button" onClick={() => setDialog(true)}>Sign in</button></div>) : searchTerm ? <SearchResults key={`${activeSearchType}:${searchTerm}`} term={searchTerm} type={activeSearchType} user={user} notify={notify} requestLogin={() => setDialog(true)} /> : <>
+        {socialView ? (sessionLoading ? <Loading /> : !user ? <div className="empty-state">Sign in to access this page. <button className="text-button" onClick={() => setDialog(true)}>Sign in</button></div> : notifications ? <Notifications key={user.id} user={user} notify={notify} /> : friendsView ? <Friends key={user.id} user={user} notify={notify} router={router} /> : <Chat key={`${user.id}:${chatId}`} user={user} conversationId={chatId} notify={notify} />) : settings ? (sessionLoading ? <Loading /> : user ? <ProfileSettings key={user.id} user={user} profile={myProfile} onProfileChange={setProfile} Avatar={Avatar} notify={notify} signOut={signOut} /> : <div className="empty-state">Sign in to access your profile settings. <button className="text-button" onClick={() => setDialog(true)}>Sign in</button></div>) : searchTerm ? <SearchResults key={`${activeSearchType}:${searchTerm}`} term={searchTerm} type={activeSearchType} user={user} notify={notify} requestLogin={() => setDialog(true)} /> : <>
         {postId ? <div className="post-detail-heading">{!embedded && <Link href="/" className="back-link"><ArrowLeft size={18} /> Back to feed</Link>}<h1>Post</h1></div>
           : <div className="page-heading"><div><p className="overline">ZCOM / {profileId ? "PROFILE" : "COMMUNITY"}</p><h1>{profileId ? "User profile" : "Explore"}</h1><p>{profileId ? "Posts and information about this user." : "Posts, conversations and ideas from the community."}</p></div></div>}
         {!postId && (profileId ? <section className="profile-card">

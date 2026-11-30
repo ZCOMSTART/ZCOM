@@ -1,0 +1,80 @@
+import { strict as assert } from "node:assert";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+
+test("private messages, requests, spam and post notifications enforce access", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const alice = "00000000-0000-0000-0000-000000000001";
+  const bob = "00000000-0000-0000-0000-000000000002";
+  const eve = "00000000-0000-0000-0000-000000000003";
+  const post = "10000000-0000-0000-0000-000000000001";
+  await db.exec(`
+    create role anon; create role authenticated;
+    create schema auth; grant usage on schema auth to authenticated;
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+    create table public.profiles (id uuid primary key, display_name text, avatar_path text);
+    create table public.follows (follower_id uuid not null, following_id uuid not null, primary key (follower_id, following_id));
+    create table public.posts (id uuid primary key, user_id uuid not null);
+    create table public.likes (post_id uuid not null, user_id uuid not null);
+    create table public.comments (post_id uuid not null, user_id uuid not null);
+    insert into public.profiles values ('${alice}', 'Alice', null), ('${bob}', 'Bob', null), ('${eve}', 'Eve', null);
+    insert into public.follows values ('${alice}', '${bob}'), ('${bob}', '${alice}');
+    insert into public.posts values ('${post}', '${alice}');
+    grant select on public.profiles to authenticated;
+    grant select on public.follows to authenticated;
+    alter table public.follows enable row level security;
+    create policy own_follows on public.follows for select to authenticated using (follower_id = auth.uid());
+    grant insert on public.likes, public.comments to authenticated;
+  `);
+  await db.exec(await readFile(new URL("../supabase/social-messaging.sql", import.meta.url), "utf8"));
+  async function login(id) {
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
+    await db.exec("set role authenticated");
+  }
+  await login(bob);
+  await db.query("insert into public.message_preferences (user_id, require_approval) values ($1, true)", [bob]);
+  await login(alice);
+  assert.equal((await db.query("select public.are_friends($1) as value", [bob])).rows[0].value, true);
+  assert.deepEqual((await db.query("select id from public.list_friends()")).rows.map((row) => row.id), [bob]);
+  const conversation = (await db.query("select public.start_conversation($1) as id", [bob])).rows[0].id;
+  await db.query("select public.send_message($1, $2)", [conversation, "Hello"]);
+  await login(eve);
+  assert.equal((await db.query("select * from public.messages")).rows.length, 0);
+  assert.equal((await db.query("select * from public.conversations")).rows.length, 0);
+  assert.equal((await db.query("select * from public.notifications")).rows.length, 0);
+  await assert.rejects(db.query("select public.start_conversation($1)", [alice]), /mutual friends/);
+  await assert.rejects(db.query("select public.send_message($1, $2)", [conversation, "intrusion"]), /Conversation not found/);
+  await assert.rejects(db.query("select public.respond_to_message_request($1, true)", [conversation]), /not found/);
+  assert.equal((await db.query("select * from public.message_preferences")).rows.length, 0);
+  await login(bob);
+  assert.equal((await db.query("select kind from public.notifications")).rows[0].kind, "message_request");
+  await assert.rejects(db.query("select public.send_message($1, $2)", [conversation, "reply"]), /Accept/);
+  await assert.rejects(db.query("select public.respond_to_message_request($1, null)", [conversation]), /Choose/);
+  await db.query("select public.respond_to_message_request($1, false)", [conversation]);
+  await login(alice);
+  await db.query("select public.send_message($1, $2)", [conversation, "Still here"]);
+  await login(bob);
+  assert.deepEqual((await db.query("select kind from public.notifications order by created_at")).rows.map((row) => row.kind), ["spam", "spam"]);
+  await db.query("select public.respond_to_message_request($1, true)", [conversation]);
+  await db.query("select public.send_message($1, $2)", [conversation, "Welcome"]);
+  await login(alice);
+  assert.equal((await db.query("select kind from public.notifications")).rows[0].kind, "message");
+  await db.exec("reset role");
+  await db.query("delete from public.follows where follower_id = $1 and following_id = $2", [bob, alice]);
+  await login(alice);
+  assert.equal((await db.query("select * from public.messages")).rows.length, 3);
+  await assert.rejects(db.query("select public.send_message($1, $2)", [conversation, "blocked"]), /mutual friends/);
+  await login(bob);
+  await db.query("insert into public.likes values ($1, $2)", [post, bob]);
+  await db.query("insert into public.comments values ($1, $2)", [post, bob]);
+  await login(alice);
+  await db.query("insert into public.likes values ($1, $2)", [post, alice]);
+  assert.deepEqual((await db.query("select kind from public.notifications where post_id = $1 order by kind", [post])).rows.map((row) => row.kind), ["comment", "like"]);
+  await assert.rejects(db.query("insert into public.messages (conversation_id, sender_id, content) values ($1, $2, 'forged')", [conversation, alice]), /permission denied/);
+  await assert.rejects(db.query("insert into public.notifications (user_id, actor_id, kind) values ($1, $2, 'like')", [bob, alice]), /permission denied/);
+});

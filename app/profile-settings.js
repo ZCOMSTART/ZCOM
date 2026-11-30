@@ -90,9 +90,31 @@ function AccountSettings({ user, profile, onProfileChange, Avatar, notify }) {
 
 function SecuritySettings({ user, profile, notify }) {
   const [busy, setBusy] = useState(false);
+  const [approval, setApproval] = useState(null);
+  const [approvalError, setApprovalError] = useState(null);
+  const [approvalBusy, setApprovalBusy] = useState(false);
   const [password, setPassword] = useState("");
   const [verified, setVerified] = useState(false);
   const [name, setName] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    supabase.from("message_preferences").select("require_approval").eq("user_id", user.id).maybeSingle().then(({ data, error }) => {
+      if (!active) return;
+      if (error) setApprovalError(error.message);
+      else setApproval(data?.require_approval ?? false);
+    });
+    return () => { active = false; };
+  }, [user.id]);
+
+  async function changeApproval(event) {
+    const next = event.target.checked;
+    setApprovalBusy(true);
+    const { error } = await supabase.from("message_preferences").upsert({ user_id: user.id, require_approval: next });
+    if (error) notify(`Could not save message approval: ${error.message}`, "error");
+    else { setApproval(next); notify("Message approval updated."); }
+    setApprovalBusy(false);
+  }
 
   async function changePassword(event) {
     event.preventDefault();
@@ -157,6 +179,9 @@ function SecuritySettings({ user, profile, notify }) {
 
   return <>
     <h2>Security</h2>
+    <h3>Message requests</h3>
+    <p className="settings-hint">Ask before accepting a new conversation from a friend. Existing conversations are unaffected.</p>
+    {approvalError ? <p className="danger-text">Could not load message approval: {approvalError}</p> : approval === null ? <p className="settings-hint">Loading...</p> : <label><input type="checkbox" checked={approval} disabled={approvalBusy} onChange={changeApproval} /> Ask before accepting messages</label>}
     <h3>Change password</h3>
     <form className="profile-form" onSubmit={changePassword}>
       <label>Current password<input name="current_password" type="password" autoComplete="current-password" required /></label>
